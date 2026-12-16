@@ -1,0 +1,297 @@
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
+from fastapi.responses import FileResponse
+from sqlalchemy import or_, select
+
+from app import storage
+from app.config import settings
+from app.deps import SessionDep, UserDep
+from app.grading import AnswerKey, ValidationReport, grade, validate_answer_key
+from app.models import (
+    Attempt,
+    Question,
+    QuestionStatus,
+    QuestionTag,
+    QuestionVersion,
+    Spectrum,
+    SpectrumKind,
+)
+from app.schemas import (
+    AttemptIn,
+    AttemptOut,
+    QuestionAuthorOut,
+    QuestionIn,
+    QuestionOut,
+    QuestionSummary,
+    SpectrumOut,
+)
+
+router = APIRouter(prefix="/api", tags=["questions"])
+
+MAX_SPECTRUM_BYTES = 20 * 1024 * 1024
+SPECTRUM_EXTENSIONS = {".jdx", ".dx", ".jcamp", ".jdf"}
+
+
+# --- helpers -------------------------------------------------------------------------------
+
+
+def _get_question(session, question_id: int) -> Question:
+    q = session.get(Question, question_id)
+    if q is None or q.current_version is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
+    return q
+
+
+def _can_view(q: Question, user) -> bool:
+    return q.status == QuestionStatus.published or q.author_id == user.id
+
+
+def _spectrum_out(s: Spectrum) -> SpectrumOut:
+    return SpectrumOut(
+        id=s.id,
+        kind=s.kind,
+        filename=s.filename,
+        url=f"{settings.public_base_url}/api/spectra/{s.id}/file",
+        is_simulated=s.is_simulated,
+        source=s.source,
+        meta=s.meta or {},
+    )
+
+
+def _question_out(q: Question) -> dict:
+    v = q.current_version
+    return dict(
+        id=q.id,
+        title=v.title,
+        type=q.type,
+        status=q.status,
+        visibility=q.visibility,
+        version_no=v.version_no,
+        version_id=v.id,
+        prompt_md=v.prompt_md,
+        payload=v.payload,
+        spectra=[_spectrum_out(s) for s in v.spectra],
+    )
+
+
+def _author_out(q: Question) -> QuestionAuthorOut:
+    v = q.current_version
+    return QuestionAuthorOut(
+        **_question_out(q),
+        answer_key=AnswerKey.model_validate(v.answer_key),
+        validation_report=ValidationReport.model_validate(v.validation_report),
+    )
+
+
+def _new_version(session, q: Question, body: QuestionIn, user, version_no: int):
+    report = validate_answer_key(body.answer_key)
+    v = QuestionVersion(
+        question=q,
+        version_no=version_no,
+        title=body.title,
+        prompt_md=body.prompt_md,
+        payload=body.payload,
+        answer_key=body.answer_key.model_dump(),
+        validation_report=report.model_dump(),
+        created_by=user.id,
+    )
+    session.add(v)
+    session.flush()
+    q.current_version = v
+    return v
+
+
+# --- question bank -------------------------------------------------------------------------
+
+
+@router.get("/questions", response_model=list[QuestionSummary])
+def list_questions(session: SessionDep, user: UserDep):
+    rows = session.scalars(
+        select(Question)
+        .where(Question.current_version_id.is_not(None))
+        .where(or_(Question.status == QuestionStatus.published, Question.author_id == user.id))
+        .order_by(Question.id)
+    ).all()
+    return [
+        QuestionSummary(
+            id=q.id,
+            title=q.current_version.title,
+            type=q.type,
+            status=q.status,
+            visibility=q.visibility,
+            version_no=q.current_version.version_no,
+        )
+        for q in rows
+    ]
+
+
+@router.get("/questions/{question_id}", response_model=QuestionOut)
+def get_question(question_id: int, session: SessionDep, user: UserDep):
+    q = _get_question(session, question_id)
+    if not _can_view(q, user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
+    return QuestionOut(**_question_out(q))
+
+
+@router.get("/questions/{question_id}/author", response_model=QuestionAuthorOut)
+def get_question_for_author(question_id: int, session: SessionDep, user: UserDep):
+    q = _get_question(session, question_id)
+    if q.author_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can see the answer key")
+    return _author_out(q)
+
+
+@router.post("/questions", response_model=QuestionAuthorOut, status_code=201)
+def create_question(body: QuestionIn, session: SessionDep, user: UserDep):
+    q = Question(author_id=user.id, visibility=body.visibility, licence=body.licence)
+    q.tags = [QuestionTag(tag=t) for t in dict.fromkeys(body.tags)]
+    session.add(q)
+    session.flush()
+    _new_version(session, q, body, user, version_no=1)
+    session.commit()
+    return _author_out(q)
+
+
+@router.put("/questions/{question_id}", response_model=QuestionAuthorOut)
+def update_question(question_id: int, body: QuestionIn, session: SessionDep, user: UserDep):
+    """Edits always create a new version; past attempts keep pointing at the old one.
+
+    Spectra are carried over to the new version unless replaced via the upload endpoint.
+    """
+    q = _get_question(session, question_id)
+    if q.author_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can edit")
+    old = q.current_version
+    v = _new_version(session, q, body, user, version_no=old.version_no + 1)
+    for s in old.spectra:
+        session.add(
+            Spectrum(
+                question_version_id=v.id,
+                kind=s.kind,
+                filename=s.filename,
+                storage_key=s.storage_key,
+                is_simulated=s.is_simulated,
+                source=s.source,
+                licence=s.licence,
+                meta=s.meta,
+            )
+        )
+    q.visibility = body.visibility
+    q.licence = body.licence
+    q.tags = [QuestionTag(tag=t) for t in dict.fromkeys(body.tags)]
+    session.commit()
+    session.refresh(v)
+    return _author_out(q)
+
+
+@router.post("/questions/{question_id}/publish", response_model=QuestionAuthorOut)
+def publish_question(question_id: int, session: SessionDep, user: UserDep):
+    q = _get_question(session, question_id)
+    if q.author_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can publish")
+    v = q.current_version
+    report = validate_answer_key(AnswerKey.model_validate(v.answer_key))
+    v.validation_report = report.model_dump()
+    if not report.ok:
+        session.commit()
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            {"message": "Answer key failed validation", "errors": report.errors},
+        )
+    # TODO(phase 3): public questions go to the review queue (in_review) instead.
+    q.status = QuestionStatus.published
+    session.commit()
+    return _author_out(q)
+
+
+@router.post("/validate-key", response_model=ValidationReport)
+def validate_key(key: AnswerKey):
+    """Dry-run validation for the question editor."""
+    return validate_answer_key(key)
+
+
+# --- spectra -------------------------------------------------------------------------------
+
+
+@router.post("/questions/{question_id}/spectra", response_model=SpectrumOut, status_code=201)
+async def upload_spectrum(
+    question_id: int,
+    session: SessionDep,
+    user: UserDep,
+    file: UploadFile = File(...),
+    kind: SpectrumKind = Form(...),
+    is_simulated: bool = Form(False),
+    source: str | None = Form(None),
+    licence: str | None = Form(None),
+):
+    q = _get_question(session, question_id)
+    if q.author_id != user.id:
+        raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can upload spectra")
+    name = file.filename or "spectrum.jdx"
+    if not any(name.lower().endswith(ext) for ext in SPECTRUM_EXTENSIONS):
+        raise HTTPException(422, f"Expected a JCAMP-DX file ({', '.join(SPECTRUM_EXTENSIONS)})")
+    data = await file.read(MAX_SPECTRUM_BYTES + 1)
+    if len(data) > MAX_SPECTRUM_BYTES:
+        raise HTTPException(413, "Spectrum file too large")
+    if b"##" not in data[:2000]:
+        raise HTTPException(422, "This does not look like a JCAMP-DX file")
+
+    s = Spectrum(
+        question_version_id=q.current_version_id,
+        kind=kind,
+        filename=name,
+        storage_key=storage.save(data, name),
+        is_simulated=is_simulated,
+        source=source,
+        licence=licence,
+    )
+    session.add(s)
+    session.commit()
+    return _spectrum_out(s)
+
+
+@router.get("/spectra/{spectrum_id}/file")
+def get_spectrum_file(spectrum_id: int, session: SessionDep):
+    s = session.get(Spectrum, spectrum_id)
+    if s is None:
+        raise HTTPException(404, "Spectrum not found")
+    return FileResponse(
+        storage.path_for(s.storage_key), media_type="chemical/x-jcamp-dx", filename=s.filename
+    )
+
+
+# --- attempts ------------------------------------------------------------------------------
+
+
+@router.post("/questions/{question_id}/attempts", response_model=AttemptOut)
+def submit_attempt(question_id: int, body: AttemptIn, session: SessionDep, user: UserDep):
+    q = _get_question(session, question_id)
+    if not _can_view(q, user):
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
+    v = q.current_version
+    result = grade(body.structure, AnswerKey.model_validate(v.answer_key))
+
+    attempt = Attempt(
+        user_id=user.id,
+        assignment_id=body.assignment_id,
+        question_version_id=v.id,
+        submitted_smiles=body.structure,
+        canonical_smiles=result.canonical_smiles,
+        inchikey=result.inchikey,
+        score=result.score,
+        breakdown={c.id: c.passed for c in result.checks},
+        feedback=result.feedback,
+        hints_used=body.hints_used,
+        needs_review=result.needs_review,
+    )
+    session.add(attempt)
+    session.commit()
+    # TODO(phase 2): post the score to the LMS gradebook via LTI AGS.
+    return AttemptOut(
+        attempt_id=attempt.id,
+        score=result.score,
+        correct=result.correct,
+        needs_review=result.needs_review,
+        canonical_smiles=result.canonical_smiles,
+        feedback=result.feedback,
+        checks=result.checks,
+    )

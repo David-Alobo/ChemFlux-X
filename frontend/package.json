@@ -1,0 +1,35 @@
+{
+  "name": "chemflux-frontend",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "lint": "oxlint",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@blueprintjs/core": "^6.25.0",
+    "@blueprintjs/icons": "^6.17.0",
+    "@blueprintjs/select": "^6.4.7",
+    "@zakodium/nmrium-core-plugins": "^0.7.132",
+    "file-collection": "^6.7.1",
+    "ketcher-core": "~3.14.0",
+    "ketcher-react": "~3.14.0",
+    "ketcher-standalone": "~3.14.0",
+    "nmrium": "^3.2.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-markdown": "^10.1.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "oxlint": "^1.97.0",
+    "typescript": "~7.0.2",
+    "vite": "^8.4.3"
+  }
+}
