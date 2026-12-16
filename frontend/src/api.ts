@@ -1,6 +1,9 @@
 // Typed client for the ChemFlux-X backend.
 
-export const API_URL: string = import.meta.env.VITE_API_URL ?? 'http://localhost:8000';
+// Empty = same origin: the Vite dev server (and nginx in Docker) forward /api to the backend,
+// which avoids CORS and Safari's localhost/IPv6 quirks. Set VITE_API_URL only to call an
+// API on another host.
+export const API_URL: string = import.meta.env.VITE_API_URL ?? '';
 
 export interface Spectrum {
   id: number;

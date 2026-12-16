@@ -23,7 +23,6 @@ services:
     environment:
       CHEMFLUX_DATABASE_URL: postgresql+psycopg://chemflux:chemflux@db:5432/chemflux
       CHEMFLUX_STORAGE_DIR: /data/storage
-      CHEMFLUX_PUBLIC_BASE_URL: http://localhost:8000
       CHEMFLUX_CORS_ORIGINS: '["http://localhost:5173"]'
     volumes:
       - spectra:/data/storage
@@ -34,10 +33,7 @@ services:
         condition: service_healthy
 
   frontend:
-    build:
-      context: ./frontend
-      args:
-        VITE_API_URL: http://localhost:8000
+    build: ./frontend   # nginx serves the app and proxies /api to the backend
     ports:
       - "5173:80"
     depends_on:

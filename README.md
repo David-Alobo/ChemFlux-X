@@ -112,9 +112,11 @@ Backend settings are environment variables prefixed `CHEMFLUX_` (or a `backend/.
 | `CHEMFLUX_DATABASE_URL` | `sqlite:///backend/chemflux.db` | e.g. `postgresql+psycopg://user:pass@host/db` |
 | `CHEMFLUX_STORAGE_DIR` | `backend/storage` | where uploaded JCAMP-DX files live |
 | `CHEMFLUX_CORS_ORIGINS` | `["http://localhost:5173"]` | JSON list |
-| `CHEMFLUX_PUBLIC_BASE_URL` | `http://localhost:8000` | used to build spectrum URLs |
+| `CHEMFLUX_PUBLIC_BASE_URL` | empty (relative `/api/...` links) | set only if the API is on another host |
 
-Frontend: `VITE_API_URL` (see `frontend/.env.example`).
+Frontend: in development the Vite server forwards `/api` to `http://127.0.0.1:8000` (override with
+`CHEMFLUX_API_PROXY`); in Docker, nginx does the same. Set `VITE_API_URL` only to call an API on
+another host (see `frontend/.env.example`).
 
 ## API (Phase 0)
 

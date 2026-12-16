@@ -16,8 +16,9 @@ class Settings(BaseSettings):
     storage_dir: Path = BACKEND_DIR / "storage"
     # Origins allowed to call the API from a browser (the Vite dev server by default).
     cors_origins: list[str] = ["http://localhost:5173"]
-    # Public base URL of this API, used to build links to spectrum files.
-    public_base_url: str = "http://localhost:8000"
+    # Prefix for links to spectrum files. Empty = relative URLs (/api/...), which work behind
+    # the dev-server proxy and nginx. Set to e.g. https://api.example.org if served elsewhere.
+    public_base_url: str = ""
 
 
 settings = Settings()

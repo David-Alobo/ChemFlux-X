@@ -24,7 +24,9 @@ export default function App() {
         setQuestions(qs);
         if (qs.length) setSelectedId(qs[0].id);
       })
-      .catch((e: Error) => setError(`Could not reach the API. Is the backend running? (${e.message})`));
+      .catch((e: Error) => setError(
+          `Could not reach the API (${e.message}). Start it with: cd backend && uv run uvicorn app.main:app --reload --port 8000`,
+        ));
   }, []);
 
   useEffect(() => {

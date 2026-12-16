@@ -41,6 +41,11 @@ def test_health(client):
     assert client.get("/api/health").json() == {"status": "ok"}
 
 
+def test_root_redirects_to_docs(client):
+    r = client.get("/", follow_redirects=False)
+    assert r.status_code == 307 and r.headers["location"] == "/docs"
+
+
 def test_openapi_schema_lists_routes(client):
     paths = client.get("/openapi.json").json()["paths"]
     assert "/api/questions/{question_id}/attempts" in paths

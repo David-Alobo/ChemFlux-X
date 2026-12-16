@@ -1,5 +1,6 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import RedirectResponse
 
 from app.config import settings
 from app.routers import questions
@@ -18,6 +19,12 @@ app.add_middleware(
 )
 
 app.include_router(questions.router)
+
+
+@app.get("/", include_in_schema=False)
+def root():
+    """The API has no page of its own; send browsers to the interactive docs."""
+    return RedirectResponse("/docs")
 
 
 @app.get("/api/health")
