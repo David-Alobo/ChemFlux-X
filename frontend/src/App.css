@@ -208,5 +208,9 @@ a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
 
 .placeholder {
   grid-column: 1 / -1;
-  margin: 24px 0 0;
+  margin: 24px 20px 0;
+  /* The app grid is `52px 1fr` over the full viewport height, so a grid item stretches to
+     fill the second row by default: one line of text was being drawn as an 800px block of
+     colour. The banner is as tall as its own text and sits at the top of the row. */
+  align-self: start;
 }
