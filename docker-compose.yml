@@ -29,6 +29,12 @@ services:
       CHEMFLUX_DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-chemflux}:${POSTGRES_PASSWORD}@db:5432/${POSTGRES_DB:-chemflux}
       CHEMFLUX_STORAGE_DIR: /data/storage
       CHEMFLUX_CORS_ORIGINS: ${CHEMFLUX_CORS_ORIGINS:-["http://localhost:5173"]}
+      # Identity. With dev_login on, every request is one dev instructor: fine on a laptop,
+      # never for anything students can reach. Turning it off requires a session secret,
+      # and the API refuses to start without one.
+      CHEMFLUX_DEV_LOGIN: ${CHEMFLUX_DEV_LOGIN:-true}
+      CHEMFLUX_SESSION_SECRET: ${CHEMFLUX_SESSION_SECRET:-dev-only-not-a-secret-change-this-before-deploying}
+      CHEMFLUX_TOOL_BASE_URL: ${CHEMFLUX_TOOL_BASE_URL:-http://localhost:5173}
     volumes:
       - spectra:/data/storage
     ports:

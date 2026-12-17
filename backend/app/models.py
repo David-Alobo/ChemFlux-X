@@ -136,6 +136,23 @@ class LtiUserMap(Base):
     user_id: Mapped[int] = mapped_column(ForeignKey("users.id"))
 
 
+class LtiLogin(Base):
+    """One OIDC login in flight, between the platform's login request and its launch.
+
+    The state and nonce are generated at /lti/login and must come back at /lti/launch. The
+    row is deleted when it is used, which is what stops a captured id_token being replayed:
+    the second launch finds no row for the nonce. Expired rows are swept on each login.
+    """
+
+    __tablename__ = "lti_logins"
+    state: Mapped[str] = mapped_column(String(64), primary_key=True)
+    nonce: Mapped[str] = mapped_column(String(64), unique=True)
+    platform_id: Mapped[int] = mapped_column(ForeignKey("lti_platforms.id"))
+    # Where to send the browser once the launch is verified; from target_link_uri.
+    target_link_uri: Mapped[str] = mapped_column(String(1000), default="")
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
 # --- courses -------------------------------------------------------------------------------
 
 

@@ -181,3 +181,16 @@ a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
 .spectra-list .kind { font-weight: 600; min-width: 48px; }
 .spectra-manager .upload { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
 .spectra-manager .upload label { flex: 0 1 180px; }
+
+/* Identity in the top bar, and the placeholders the authoring routes show when the person
+   at the keyboard is not an instructor. */
+.topnav .whoami {
+  margin-left: 16px;
+  opacity: 0.75;
+  font-size: 14px;
+}
+
+.placeholder {
+  grid-column: 1 / -1;
+  margin: 24px 0 0;
+}

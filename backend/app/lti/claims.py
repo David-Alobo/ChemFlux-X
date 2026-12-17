@@ -1,0 +1,90 @@
+"""The LTI 1.3 claim names, and what this tool reads out of a launch.
+
+Claim URIs are spelled out rather than imported from a library so that what the code trusts
+is visible in one place. They are from the IMS Global LTI 1.3 core specification.
+"""
+
+from pydantic import BaseModel
+
+from app.models import Role
+
+MESSAGE_TYPE = "https://purl.imsglobal.org/spec/lti/claim/message_type"
+VERSION = "https://purl.imsglobal.org/spec/lti/claim/version"
+DEPLOYMENT_ID = "https://purl.imsglobal.org/spec/lti/claim/deployment_id"
+TARGET_LINK_URI = "https://purl.imsglobal.org/spec/lti/claim/target_link_uri"
+RESOURCE_LINK = "https://purl.imsglobal.org/spec/lti/claim/resource_link"
+ROLES = "https://purl.imsglobal.org/spec/lti/claim/roles"
+CONTEXT = "https://purl.imsglobal.org/spec/lti/claim/context"
+
+RESOURCE_LINK_REQUEST = "LtiResourceLinkRequest"
+SUPPORTED_VERSION = "1.3.0"
+
+# Role URIs that mean "may author and mark", in the context role vocabulary. A launch carries
+# a list; anything not in here is treated as a learner, so an unrecognised role never gains
+# privilege by accident.
+STAFF_ROLES = frozenset(
+    {
+        "http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor",
+        "http://purl.imsglobal.org/vocab/lis/v2/membership#ContentDeveloper",
+        "http://purl.imsglobal.org/vocab/lis/v2/membership#Administrator",
+        "http://purl.imsglobal.org/vocab/lis/v2/institution/person#Instructor",
+        "http://purl.imsglobal.org/vocab/lis/v2/institution/person#Administrator",
+        "http://purl.imsglobal.org/vocab/lis/v2/system/person#Administrator",
+        # Moodle and others still send the short forms from LTI 1.1.
+        "Instructor",
+        "ContentDeveloper",
+        "Administrator",
+        "urn:lti:role:ims/lis/Instructor",
+        "urn:lti:instrole:ims/lis/Administrator",
+    }
+)
+
+
+class LaunchIdentity(BaseModel):
+    """Who launched, from where, as whom: everything the app needs out of an id_token."""
+
+    issuer: str
+    subject: str
+    deployment_id: str
+    role: Role
+    email: str | None = None
+    display_name: str
+    context_id: str | None = None
+    context_title: str | None = None
+    resource_link_id: str | None = None
+    target_link_uri: str = ""
+
+
+def role_from_claim(roles: list[str] | None) -> Role:
+    """Map a launch's role URIs onto this app's single role.
+
+    Args:
+        roles: The value of the LTI roles claim, or None if it was absent.
+
+    Returns:
+        Role.instructor if any role is a staff role, otherwise Role.student. Defaulting to
+        student matters: a launch with roles this tool does not recognise must not be able
+        to read answer keys.
+    """
+    return Role.instructor if set(roles or ()) & STAFF_ROLES else Role.student
+
+
+def name_from_token(token: dict) -> str:
+    """The best display name an id_token offers, falling back to something always printable.
+
+    Args:
+        token: The decoded id_token claims.
+
+    Returns:
+        The name claim, or given/family name, or the local part of the email, or "Someone".
+        A platform may send none of these: name is optional in LTI, and often suppressed by
+        a privacy setting.
+    """
+    if name := (token.get("name") or "").strip():
+        return name
+    parts = [token.get("given_name", ""), token.get("family_name", "")]
+    if joined := " ".join(p for p in parts if p).strip():
+        return joined
+    if email := token.get("email"):
+        return email.split("@")[0]
+    return "Someone"

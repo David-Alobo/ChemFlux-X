@@ -66,6 +66,52 @@ Screens are addressed by URL hash (`#/author`, `#/author/new`, `#/author/12`), s
 be linked to. There is no router library: three screens did not justify adding one to a bundle
 this size, and `parseRoute` is a pure function with its own tests.
 
+## Signing in (Phase 2)
+
+Until now every request acted as one dev instructor. An **LTI 1.3 launch** from a VLE now
+sets a real session, and the authoring screens are instructor-only.
+
+The flow, once an administrator has registered the tool in Moodle:
+
+1. A student opens the activity. Moodle calls `POST /api/lti/login` with its issuer and a
+   login hint; the tool records a `state` and a `nonce` and redirects to Moodle's auth URL.
+2. Moodle authenticates the person and posts a signed `id_token` back to `/api/lti/launch`.
+3. The token is verified, the launching user is mapped to a local row, and a signed session
+   cookie is set.
+
+What a launch is checked against, in order: the **signature**, against the platform's
+published JWKS (RS256 family only, keys cached and refetched on an unknown `kid`); the
+**audience**, which must be this tool's `client_id`; the **issuer**, looked up as a registered
+platform rather than taken on trust; **exp/iat**, with a small skew allowance; the **nonce**,
+which must answer the login in flight; and the **deployment id**, which must be one registered
+for that platform. The login row is consumed on first use, so a captured token cannot be
+replayed.
+
+Roles come from the LTI roles claim. Instructor, ContentDeveloper and Administrator are staff;
+**anything unrecognised is a student**, so a role this tool has not heard of can never reach an
+answer key. `GET /api/me` is how the frontend knows whether to offer the authoring screens --
+the session is an HttpOnly cookie the page cannot read. That is presentation only: the backend
+returns 403 regardless of what the page shows.
+
+### Running it without a VLE
+
+`CHEMFLUX_DEV_LOGIN` is on by default and every request acts as one dev instructor, which is
+what makes the app usable with nothing attached. **It is also what makes it unsafe to expose**:
+anyone who can reach it is an instructor and can read every answer key. Turn it off and an
+unauthenticated request gets 401:
+
+```bash
+CHEMFLUX_DEV_LOGIN=false CHEMFLUX_SESSION_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+```
+
+The API refuses to start with `dev_login` off while the session secret is still the shipped
+default, because anyone holding that value can forge a session as any user.
+
+### Not yet
+
+Deep linking, AGS grade passback and a Moodle container to test against are the rest of
+Phase 2. Nothing writes a grade back to a gradebook yet.
+
 ## How a mark is worked out
 
 An exact match by InChIKey is full marks and stops there. Anything else is scored on the
@@ -107,6 +153,7 @@ Treat the weights as a starting point to tune per question, not as a calibrated 
 chemflux-x/
 ├── backend/            FastAPI + RDKit + SQLAlchemy/Alembic, managed with uv
 │   ├── app/grading/    answer key model, grading pipeline, publish-time validation
+│   ├── app/lti/        LTI 1.3: claims, platform keys, launch verification, the session
 │   ├── app/spectra/    simple 1D NMR simulation + JCAMP-DX writer
 │   ├── app/routers/    REST API
 │   ├── migrations/     Alembic
@@ -152,10 +199,14 @@ tests/
 │   ├── test_grading.py      exact match, partial credit, caps, feedback, review flagging
 │   ├── test_validation.py   publish-time answer-key checks
 │   ├── test_answer_key.py   schema defaults and validation
+│   ├── test_lti_claims.py   role mapping, and the display-name fallbacks
+│   ├── test_lti_session.py  the session cookie: tampering, expiry, alg=none
 │   ├── test_simulate.py     multiplets, peak positions, JCAMP-DX round trip
 │   └── test_storage.py      sanitised names, path traversal
 └── integration/           FastAPI + database
     ├── test_api.py          question lifecycle, versioning, spectra upload, attempts
+    ├── test_auth.py         dev login on and off, staff-only routes, /api/me
+    ├── test_lti_launch.py   a whole launch, then one broken claim at a time
     └── test_permissions.py  drafts, answer keys and edits are author-only
 ```
 
@@ -175,12 +226,14 @@ which is what makes it testable without a DOM:
 ```
 frontend/
 ├── src/
+│   ├── access.ts         what to show a student, an instructor, or someone unknown
 │   ├── api.ts            typed client for the backend
 │   ├── answerKey.ts      form fields <-> AnswerKey, and the upload pre-checks
 │   ├── result.ts         how a graded attempt is presented
 │   ├── route.ts          which screen a URL hash names
 │   └── spectra.ts        which spectra go to NMRium, and under what file name
 └── tests/
+    ├── access.test.ts    who sees the authoring screens, and what the rest are told
     ├── api.test.ts       request shape, MOL blocks through JSON, error messages
     ├── answerKey.test.ts blank vs zero, fragments, weights, file checks
     ├── result.test.ts    correct / review / partial, score as a percentage
@@ -297,7 +350,7 @@ another host (see `frontend/.env.example`).
 |---|---|
 | **0 (done)** | Repo layout, data model, RDKit grading + validation, NMRium + Ketcher problem page, sample problem |
 | **1 (done)** | Question editor UI, JCAMP upload UI, author view of the validation report |
-| 2 | LTI 1.3 launch + deep linking + AGS grade passback; Moodle in docker-compose |
+| 2 (in progress) | ~~LTI 1.3 launch~~ done; deep linking + AGS grade passback; Moodle in docker-compose |
 | 3 | Sharing/visibility, review queue, flags, item statistics |
 | 4 | Tutor agent with graded hints over the spectra |
 | 5 | Problem generator (PubChem/GDB → predicted spectra → difficulty by molecular complexity / assembly index) |
@@ -308,7 +361,9 @@ another host (see `frontend/.env.example`).
 - The built-in simulator is first-order only (Lorentzian lines, no roofing or strong coupling). It's for demo data; use real spectra for teaching where possible.
 - The frontend bundle is large (Ketcher's WebAssembly is inlined). Code-splitting the editor and viewer is a Phase 1 task.
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
-- **Authentication is a placeholder.** Every request acts as one dev instructor (`app/deps.py`). Nothing here is ready to face students until LTI launches land in Phase 2.
+- **With `CHEMFLUX_DEV_LOGIN` on, which is the default, every request acts as one dev instructor** (`app/deps.py`). That is deliberate, so the app runs with no VLE attached, but it means anyone reaching it can read every answer key. Turn it off and set a session secret before students can open it.
+- **Only the launch half of LTI is built.** No grade reaches a gradebook: AGS passback is still to come, so scores live in this app's database and nowhere else.
+- **Platforms are registered by writing rows.** There is no admin UI and no dynamic registration, so adding a VLE means inserting into `lti_platforms` and `lti_deployments` by hand.
 - Frontend tests cover the logic modules only. Nothing renders a component, so a regression in the markup or in the NMRium/Ketcher wiring would get through.
 
 ## Licence

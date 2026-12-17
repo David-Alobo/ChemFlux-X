@@ -14,9 +14,9 @@ from fastapi.testclient import TestClient  # noqa: E402
 from app import models  # noqa: E402, F401
 from app.config import settings  # noqa: E402
 from app.db import Base, SessionLocal, engine  # noqa: E402
-from app.deps import current_user  # noqa: E402
+from app.deps import Principal, current_principal  # noqa: E402
 from app.main import app  # noqa: E402
-from app.models import User  # noqa: E402
+from app.models import Role, User  # noqa: E402
 
 
 def pytest_collection_modifyitems(items):
@@ -46,16 +46,21 @@ def client(db):
 
 @pytest.fixture()
 def as_user(db):
-    """Switch the acting user: `as_user("Alice")` makes later requests come from Alice."""
+    """Switch the acting user: `as_user("Alice")` makes later requests come from Alice.
 
-    def switch(name: str) -> User:
+    Overrides current_principal rather than current_user, because that is what both the
+    identity dependency and the staff gate resolve through. Pass a role to launch as a
+    student: `as_user("Sam", Role.student)`.
+    """
+
+    def switch(name: str, role: Role = Role.instructor) -> User:
         with SessionLocal() as s:
             user = s.query(User).filter_by(display_name=name).one_or_none()
             if user is None:
                 user = User(email=f"{name.lower()}@example.org", display_name=name)
                 s.add(user)
                 s.commit()
-        app.dependency_overrides[current_user] = lambda: user
+        app.dependency_overrides[current_principal] = lambda: Principal(user, role)
         return user
 
     return switch
