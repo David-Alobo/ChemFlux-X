@@ -76,3 +76,18 @@ describe('the deep linking picker route', () => {
     expect(parseRoute('#/deeplinks')).toEqual({ name: 'solve', questionId: null });
   });
 });
+
+describe('the review queue route', () => {
+  it('parses #/author/review', () => {
+    expect(parseRoute('#/author/review')).toEqual({ name: 'author-review' });
+  });
+
+  it('round-trips through routeHash', () => {
+    expect(parseRoute(routeHash({ name: 'author-review' }))).toEqual({ name: 'author-review' });
+  });
+
+  it('does not swallow a question id', () => {
+    // 'review' and 'new' are the only non-numeric segments; anything else is an id.
+    expect(parseRoute('#/author/12')).toEqual({ name: 'author-edit', questionId: 12 });
+  });
+});

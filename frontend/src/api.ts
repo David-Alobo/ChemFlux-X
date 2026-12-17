@@ -101,6 +101,31 @@ export interface QuestionAuthor extends Question {
   validation_report: ValidationReport;
 }
 
+// --- review queue ----------------------------------------------------------------------------
+
+/** One attempt waiting on the author's decision. See GET /api/review. */
+export interface ReviewItem {
+  attempt_id: number;
+  question_id: number;
+  question_title: string;
+  version_no: number;
+  submitted_smiles: string;
+  canonical_smiles: string | null;
+  score: number;
+  submitted_at: string;
+  /** True when the structure has since been accepted, so the decision is already made. */
+  already_accepted: boolean;
+}
+
+/** What a decision changed. See POST /api/review/{id}. */
+export interface ReviewOutcome {
+  attempt_id: number;
+  accepted: boolean;
+  new_version_no: number | null;
+  mark_unchanged: boolean;
+  message: string;
+}
+
 /** What POST and PUT /api/questions accept. */
 export interface QuestionInput {
   title: string;
@@ -226,6 +251,14 @@ export const api = {
     request<QuestionAuthor>(`/api/questions/${id}`, {
       method: 'PUT',
       body: JSON.stringify(body),
+    }),
+
+  listReview: () => request<ReviewItem[]>('/api/review'),
+
+  decideReview: (attemptId: number, accept: boolean, note = '') =>
+    request<ReviewOutcome>(`/api/review/${attemptId}`, {
+      method: 'POST',
+      body: JSON.stringify({ accept, note }),
     }),
 
   publishQuestion: (id: number) =>

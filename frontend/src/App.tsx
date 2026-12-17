@@ -9,6 +9,7 @@ import { Feedback } from './components/Feedback';
 import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
 import { AuthorList } from './components/AuthorList';
+import { ReviewQueue } from './components/ReviewQueue';
 import { DeepLinkPicker } from './components/DeepLinkPicker';
 import { QuestionEditor } from './components/QuestionEditor';
 import { prefersReducedMotion, reveal } from './reveal';
@@ -57,6 +58,7 @@ export default function App() {
       {access === 'wait' && <p className="muted placeholder">One moment…</p>}
       {access === 'refuse' && <p className="banner error placeholder">{refusalFor(me)}</p>}
       {access === 'allow' && route.name === 'author-list' && <AuthorList />}
+      {access === 'allow' && route.name === 'author-review' && <ReviewQueue />}
       {access === 'allow' && route.name === 'author-new' && <QuestionEditor questionId={null} />}
       {access === 'allow' && route.name === 'author-edit' && (
         <QuestionEditor questionId={route.questionId} />

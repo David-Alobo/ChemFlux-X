@@ -5,7 +5,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import RedirectResponse
 
 from app.config import SESSION_SECRET_CONFIGURED, settings
-from app.routers import lti, me, questions, review
+from app.routers import depict, lti, me, questions, review
 
 app = FastAPI(
     title="ChemFlux-X API",
@@ -65,6 +65,7 @@ app.include_router(lti.router)
 app.include_router(me.router)
 app.include_router(questions.router)
 app.include_router(review.router)
+app.include_router(depict.router)
 
 
 @app.get("/", include_in_schema=False)
