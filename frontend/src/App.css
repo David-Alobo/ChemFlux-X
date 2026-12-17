@@ -98,3 +98,86 @@
 .checks .fail { color: #b42318; }
 
 .muted { color: var(--muted); font-size: 14px; padding: 0 8px; }
+
+/* --- authoring ------------------------------------------------------------------------- */
+
+.topnav { margin-left: auto; display: flex; gap: 14px; }
+.topnav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 8px; border-radius: 6px; }
+.topnav a:hover { background: var(--hover); color: var(--accent); }
+
+/* The shell is a two-column grid for the solve view; the author screens use the full width. */
+.author-list, .editor { grid-column: 1 / -1; overflow-y: auto; padding: 20px 24px; }
+
+.editor-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
+.editor-head h1 { font-size: 22px; margin: 0; }
+.editor-head a { color: var(--muted); font-size: 14px; }
+.badge.status { text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px; }
+.badge.status.draft { background: var(--hover); color: var(--muted); }
+.badge.status.published { background: #e7f6ec; color: #1a7f37; }
+
+.question-rows { list-style: none; margin: 0 0 20px; padding: 0; }
+.question-rows li { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
+.question-rows li a:first-child { font-weight: 600; }
+
+a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
+.editor-form > button {
+  display: inline-block;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  border-radius: 8px;
+  padding: 8px 14px;
+  font: inherit;
+  cursor: pointer;
+  text-decoration: none;
+  color: inherit;
+}
+.editor-actions { display: flex; gap: 12px; margin: 20px 0; }
+.editor-actions .publish { background: var(--accent); color: #fff; border-color: var(--accent); }
+.editor-actions button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+.editor-body { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 24px; align-items: start; }
+.editor-form label { display: block; margin: 10px 0; font-size: 14px; color: var(--muted); }
+.editor-form label.inline { display: flex; align-items: center; gap: 8px; }
+.editor-form input[type='text'], .editor-form input[type='number'], .editor-form textarea, .editor-form select {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+  padding: 7px 9px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font: inherit;
+  color: inherit;
+  background: var(--surface);
+}
+.editor-form label.inline input { width: auto; margin: 0; }
+.editor-form textarea { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 13px; }
+.editor-form h3 { margin: 22px 0 4px; font-size: 15px; }
+.row { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.row label { flex: 1 1 120px; }
+.fragment { border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin: 10px 0; }
+.fragment .remove { flex: 0 0 auto; }
+
+.banner.notice { background: #e8f0fd; color: #14407a; padding: 10px 14px; border-radius: 8px; }
+.banner.warning { background: #fdf1e7; color: #7a4a00; padding: 10px 14px; border-radius: 8px; }
+
+.validation { border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px; position: sticky; top: 20px; }
+.validation h3 { margin: 0 0 8px; font-size: 15px; }
+.validation h4 { margin: 12px 0 4px; font-size: 13px; color: var(--muted); }
+.validation.ok { background: #e7f6ec; }
+.validation.bad { background: #fde8e8; }
+.validation.idle, .validation.checking { background: var(--surface); color: var(--muted); }
+.validation ul { margin: 0; padding-left: 18px; line-height: 1.45; font-size: 14px; }
+.validation .errors { color: #9b1c1c; }
+.validation .warnings { color: #7a4a00; }
+.validation .computed { margin: 12px 0 0; font-size: 14px; }
+.computed-accepted { border-collapse: collapse; font-size: 13px; margin-top: 10px; width: 100%; }
+.computed-accepted th { text-align: left; color: var(--muted); font-weight: 500; }
+.computed-accepted td, .computed-accepted th { padding: 3px 6px 3px 0; }
+.computed-accepted .smiles { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.spectra-manager { margin-top: 24px; }
+.spectra-list { list-style: none; margin: 0 0 10px; padding: 0; font-size: 14px; }
+.spectra-list li { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
+.spectra-list .kind { font-weight: 600; min-width: 48px; }
+.spectra-manager .upload { display: flex; gap: 12px; flex-wrap: wrap; align-items: flex-end; }
+.spectra-manager .upload label { flex: 0 1 180px; }

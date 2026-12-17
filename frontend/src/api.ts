@@ -49,15 +49,73 @@ export interface AttemptResult {
   checks: Check[];
 }
 
+// --- authoring -------------------------------------------------------------------------------
+
+export interface Fragment {
+  smarts: string;
+  label: string;
+  feedback: string;
+}
+
+export interface ObservedData {
+  c13_signals: number | null;
+  h1_signals: number | null;
+  ms_mz: number | null;
+  ms_tolerance: number;
+}
+
+export interface AnswerKey {
+  accepted: string[];
+  formula: string;
+  stereo: 'ignore' | 'strict';
+  observed: ObservedData;
+  required_fragments: Fragment[];
+  weights: Record<string, number>;
+  partial_cap: number;
+  allow_alternatives: boolean;
+}
+
+export interface ValidationReport {
+  ok: boolean;
+  errors: string[];
+  warnings: string[];
+  computed: Record<string, unknown>;
+}
+
+export interface QuestionAuthor extends Question {
+  answer_key: AnswerKey;
+  validation_report: ValidationReport;
+}
+
+/** What POST and PUT /api/questions accept. */
+export interface QuestionInput {
+  title: string;
+  prompt_md: string;
+  payload: Record<string, unknown>;
+  answer_key: AnswerKey;
+  visibility: string;
+  licence: string;
+  tags: string[];
+}
+
+/** The spectrum kinds the API will accept, in the order an author is likely to want them. */
+export const SPECTRUM_KINDS = ['1H', '13C', 'DEPT', 'COSY', 'HSQC', 'HMBC', 'IR', 'MS'] as const;
+export type SpectrumKind = (typeof SPECTRUM_KINDS)[number];
+
+/** Extensions and size limit the upload endpoint enforces; checked here too, to fail fast. */
+export const SPECTRUM_EXTENSIONS = ['.jdx', '.dx', '.jcamp', '.jdf'];
+export const MAX_SPECTRUM_BYTES = 20 * 1024 * 1024;
+
+async function fail(res: Response): Promise<never> {
+  throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
+}
+
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });
-  if (!res.ok) {
-    const body = await res.text();
-    throw new Error(`${res.status} ${res.statusText}: ${body}`);
-  }
+  if (!res.ok) await fail(res);
   return res.json() as Promise<T>;
 }
 
@@ -69,4 +127,50 @@ export const api = {
       method: 'POST',
       body: JSON.stringify({ structure, hints_used: hintsUsed }),
     }),
+
+  getAuthorQuestion: (id: number) => request<QuestionAuthor>(`/api/questions/${id}/author`),
+
+  createQuestion: (body: QuestionInput) =>
+    request<QuestionAuthor>('/api/questions', { method: 'POST', body: JSON.stringify(body) }),
+
+  updateQuestion: (id: number, body: QuestionInput) =>
+    request<QuestionAuthor>(`/api/questions/${id}`, {
+      method: 'PUT',
+      body: JSON.stringify(body),
+    }),
+
+  publishQuestion: (id: number) =>
+    request<QuestionAuthor>(`/api/questions/${id}/publish`, { method: 'POST' }),
+
+  /** Dry-run validation, for showing an author what is wrong before anything is saved. */
+  validateKey: (key: AnswerKey) =>
+    request<ValidationReport>('/api/validate-key', {
+      method: 'POST',
+      body: JSON.stringify(key),
+    }),
+
+  /**
+   * Upload a JCAMP-DX file. Multipart, so it cannot go through request(): setting
+   * Content-Type ourselves would omit the boundary the browser generates.
+   */
+  async uploadSpectrum(
+    id: number,
+    file: File,
+    kind: SpectrumKind,
+    isSimulated = false,
+    source?: string,
+  ): Promise<Spectrum> {
+    const form = new FormData();
+    form.append('file', file);
+    form.append('kind', kind);
+    form.append('is_simulated', String(isSimulated));
+    if (source) form.append('source', source);
+
+    const res = await fetch(`${API_URL}/api/questions/${id}/spectra`, {
+      method: 'POST',
+      body: form,
+    });
+    if (!res.ok) await fail(res);
+    return res.json() as Promise<Spectrum>;
+  },
 };

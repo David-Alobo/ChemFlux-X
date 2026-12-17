@@ -53,6 +53,19 @@ chemistry.
 - **Versioned questions**: edits create a new version; attempts keep pointing at the version they were graded against.
 - **Simulated spectra are labelled** as such everywhere.
 
+## Authoring (Phase 1)
+
+Open **Author** in the top bar, or go straight to `#/author`.
+
+- **Write a question** — title, Markdown prompt, formula, accepted answers as SMILES, observed ¹³C/¹H/MS data, and required fragments as SMARTS with the hint shown when one is missing.
+- **See the validation report as you type.** It is debounced against `POST /api/validate-key`, so the answer key is checked before anything is saved. Errors block publishing; warnings do not, and the difference is kept visible because the common warning — fewer observed signals than environments — is often correct.
+- **Attach spectra**: JCAMP-DX upload, with the kind, a simulated flag and a source. Extension and size are checked before the upload starts rather than after 20 MB has crossed the wire.
+- **Publish** only when the key validates; the button stays disabled and says why.
+
+Screens are addressed by URL hash (`#/author`, `#/author/new`, `#/author/12`), so a draft can
+be linked to. There is no router library: three screens did not justify adding one to a bundle
+this size, and `parseRoute` is a pure function with its own tests.
+
 ## How a mark is worked out
 
 An exact match by InChIKey is full marks and stops there. Anything else is scored on the
@@ -162,13 +175,17 @@ which is what makes it testable without a DOM:
 ```
 frontend/
 ├── src/
-│   ├── api.ts          typed client for the backend
-│   ├── result.ts       how a graded attempt is presented
-│   └── spectra.ts      which spectra go to NMRium, and under what file name
+│   ├── api.ts            typed client for the backend
+│   ├── answerKey.ts      form fields <-> AnswerKey, and the upload pre-checks
+│   ├── result.ts         how a graded attempt is presented
+│   ├── route.ts          which screen a URL hash names
+│   └── spectra.ts        which spectra go to NMRium, and under what file name
 └── tests/
-    ├── api.test.ts     request shape, MOL blocks through JSON, error messages
-    ├── result.test.ts  correct / review / partial, score as a percentage
-    └── spectra.test.ts filtering, the simulated badge, path-safe file names
+    ├── api.test.ts       request shape, MOL blocks through JSON, error messages
+    ├── answerKey.test.ts blank vs zero, fragments, weights, file checks
+    ├── result.test.ts    correct / review / partial, score as a percentage
+    ├── route.test.ts     parsing and round-tripping every route
+    └── spectra.test.ts   filtering, the simulated badge, path-safe file names
 ```
 
 `tsconfig.test.json` type-checks the tests; `tsconfig.app.json` covers `src/` only, so the
@@ -279,7 +296,7 @@ another host (see `frontend/.env.example`).
 | Phase | Scope |
 |---|---|
 | **0 (done)** | Repo layout, data model, RDKit grading + validation, NMRium + Ketcher problem page, sample problem |
-| 1 | Question editor UI, JCAMP upload UI, author view of validation report |
+| **1 (done)** | Question editor UI, JCAMP upload UI, author view of the validation report |
 | 2 | LTI 1.3 launch + deep linking + AGS grade passback; Moodle in docker-compose |
 | 3 | Sharing/visibility, review queue, flags, item statistics |
 | 4 | Tutor agent with graded hints over the spectra |
