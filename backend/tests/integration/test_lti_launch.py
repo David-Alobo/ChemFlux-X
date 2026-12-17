@@ -18,8 +18,9 @@ from app.config import settings
 from app.db import SessionLocal
 from app.lti import claims as c
 from app.lti import keys
+from app.lti.registration import register_platform
 from app.main import app
-from app.models import Course, Enrolment, LtiDeployment, LtiPlatform, LtiUserMap, Role, User
+from app.models import Course, Enrolment, LtiUserMap, Role, User
 
 ISSUER = "https://moodle.example.org"
 CLIENT_ID = "chemflux-client-1"
@@ -50,20 +51,16 @@ def jwks(platform_key, monkeypatch):
 
 @pytest.fixture()
 def registered(db):
-    """A platform and one deployment, as an administrator would have registered them."""
+    """A platform and one deployment, registered the way an administrator would.
+
+    This goes through app.lti.registration rather than inserting rows, so every launch test
+    below also checks that what `python -m app.register_platform` writes is something
+    app.lti.launch will accept. The two halves are useless apart.
+    """
     with SessionLocal() as s:
-        platform = LtiPlatform(
-            issuer=ISSUER,
-            client_id=CLIENT_ID,
-            auth_login_url=f"{ISSUER}/mod/lti/auth.php",
-            auth_token_url=f"{ISSUER}/mod/lti/token.php",
-            jwks_url=f"{ISSUER}/mod/lti/certs.php",
-        )
-        s.add(platform)
-        s.flush()
-        s.add(LtiDeployment(platform_id=platform.id, deployment_id=DEPLOYMENT))
-        s.commit()
-        return platform.id
+        return register_platform(
+            s, issuer=ISSUER, client_id=CLIENT_ID, deployment_ids=[DEPLOYMENT]
+        ).platform_id
 
 
 @pytest.fixture()

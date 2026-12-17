@@ -93,6 +93,32 @@ answer key. `GET /api/me` is how the frontend knows whether to offer the authori
 the session is an HttpOnly cookie the page cannot read. That is presentation only: the backend
 returns 403 regardless of what the page shows.
 
+### Registering a platform
+
+A launch is refused unless its issuer, client id and deployment id are all registered. There
+is no admin UI; there is a command:
+
+```bash
+cd backend
+# Moodle: the three endpoint URLs are derived from the site URL
+uv run python -m app.register_platform \
+    --issuer https://moodle.example.org \
+    --client-id AbCdEf123 \
+    --deployment-id 1
+
+uv run python -m app.register_platform --list
+```
+
+Any other VLE needs its own `--auth-login-url`, `--auth-token-url` and `--jwks-url`, which its
+registration page shows. Re-running updates rather than duplicates, so it is also how to fix a
+platform whose URLs have moved.
+
+The issuer must be exactly the `iss` the platform puts in its tokens. A trailing slash is
+stripped; scheme and port are not, because the lookup is an exact match.
+
+**[docs/lti-testing.md](docs/lti-testing.md) has the whole procedure against a real Moodle**,
+both halves of the registration and what each failure message means.
+
 ### Running it without a VLE
 
 `CHEMFLUX_DEV_LOGIN` is on by default and every request acts as one dev instructor, which is
@@ -160,7 +186,7 @@ chemflux-x/
 │   └── tests/          pytest (grading + API)
 ├── frontend/           React + Vite + TypeScript, NMRium + Ketcher
 ├── legacy/             original HTML/CSS mockup, kept for design reference
-├── docs/
+├── docs/               lti-testing.md: launching from a real Moodle
 ├── .github/workflows/  CI: backend, frontend, whole-stack smoke test; CD: release images
 ├── .env.example        settings for docker compose (copy to .env)
 └── docker-compose.yml  Postgres + API + web app
@@ -207,6 +233,7 @@ tests/
     ├── test_api.py          question lifecycle, versioning, spectra upload, attempts
     ├── test_auth.py         dev login on and off, staff-only routes, /api/me
     ├── test_lti_launch.py   a whole launch, then one broken claim at a time
+    ├── test_registration.py registering a platform, and the command that does it
     └── test_permissions.py  drafts, answer keys and edits are author-only
 ```
 
@@ -363,7 +390,8 @@ another host (see `frontend/.env.example`).
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
 - **With `CHEMFLUX_DEV_LOGIN` on, which is the default, every request acts as one dev instructor** (`app/deps.py`). That is deliberate, so the app runs with no VLE attached, but it means anyone reaching it can read every answer key. Turn it off and set a session secret before students can open it.
 - **Only the launch half of LTI is built.** No grade reaches a gradebook: AGS passback is still to come, so scores live in this app's database and nowhere else.
-- **Platforms are registered by writing rows.** There is no admin UI and no dynamic registration, so adding a VLE means inserting into `lti_platforms` and `lti_deployments` by hand.
+- **Platforms are registered from the command line** (`python -m app.register_platform`). There is no admin UI and no dynamic registration, so an administrator needs shell access to the backend.
+- **The launch has only ever been tested against a platform these tests invented.** A fake platform agrees with our reading of the spec by construction. [docs/lti-testing.md](docs/lti-testing.md) is the procedure for checking it against a real Moodle; it has not been run yet.
 - Frontend tests cover the logic modules only. Nothing renders a component, so a regression in the markup or in the NMRium/Ketcher wiring would get through.
 
 ## Licence
