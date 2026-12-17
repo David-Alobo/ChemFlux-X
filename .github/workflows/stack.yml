@@ -30,22 +30,38 @@ jobs:
       - name: Start the stack
         run: docker compose up --build --detach --wait --wait-timeout 300
 
+      # 127.0.0.1 rather than localhost throughout: published ports are reachable on IPv4, and
+      # a localhost that resolves to ::1 first turns a working service into a failed step.
       - name: The API answers and has been migrated and seeded
         run: |
-          curl -fsS http://localhost:8000/api/health
-          curl -fsS http://localhost:8000/api/questions | tee /dev/stderr | grep -q '"title"'
+          curl -fsS http://127.0.0.1:8000/api/health
+          curl -fsS http://127.0.0.1:8000/api/questions | tee /dev/stderr | grep -q '"title"'
 
       - name: A spectrum file comes back as JCAMP-DX
         run: |
-          id=$(curl -fsS http://localhost:8000/api/questions \
+          id=$(curl -fsS http://127.0.0.1:8000/api/questions \
                | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])")
-          curl -fsS "http://localhost:8000/api/questions/$id" \
+          curl -fsS "http://127.0.0.1:8000/api/questions/$id" \
             | python3 -c "import json,sys; print(json.load(sys.stdin)['spectra'][0]['id'])" \
-            | xargs -I{} curl -fsS "http://localhost:8000/api/spectra/{}/file" \
+            | xargs -I{} curl -fsS "http://127.0.0.1:8000/api/spectra/{}/file" \
             | head -1 | grep -q '^##TITLE='
 
       - name: The web app is served
-        run: curl -fsS http://localhost:5173/ | grep -qi "<title"
+        run: curl -fsS http://127.0.0.1:5173/ | grep -qi "<title"
+
+      # A health check that never passes used to fail the job with one line: "container X is
+      # unhealthy". These two steps put the reason in the job log, where it can be read without
+      # downloading the raw log (which the API will not serve without a token).
+      - name: Container and health status
+        if: always()
+        run: |
+          docker compose ps --all
+          for c in $(docker compose ps --all --quiet); do
+            name=$(docker inspect --format '{{.Name}}' "$c")
+            echo "--- $name ---"
+            docker inspect --format '{{json .State.Health}}' "$c" | python3 -m json.tool || \
+              echo "(no health check defined)"
+          done
 
       - name: Logs
         if: always()

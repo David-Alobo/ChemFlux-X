@@ -14,11 +14,12 @@ export default defineConfig({
   server: { port: 5173, proxy },
   preview: { port: 5173, proxy },
 
-  // Unit tests cover the importable modules (src/api.ts, src/result.ts, src/spectra.ts), not
-  // the React components, so no DOM environment is needed and the suite stays fast. Rendering
-  // tests would need jsdom plus Ketcher and NMRium stubs; that is a Phase 1 job.
+  // Tests live in tests/, mirroring backend/tests/. They cover the importable modules
+  // (src/api.ts, src/result.ts, src/spectra.ts), not the React components, so no DOM
+  // environment is needed and the suite stays fast. Rendering tests would need jsdom plus
+  // Ketcher and NMRium stubs; that is a Phase 1 job.
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
+    include: ['tests/**/*.test.ts'],
   },
 });

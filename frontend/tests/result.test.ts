@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resultHeading, resultTone, scorePercent } from './result';
+import { resultHeading, resultTone, scorePercent } from '../src/result';
 
 describe('resultTone', () => {
   it('is correct for a right answer', () => {
