@@ -7,6 +7,7 @@
 
 export type Route =
   | { name: 'solve'; questionId: number | null } // the student view, '' or '#/'
+  | { name: 'deeplink' } //                         '#/deeplink'
   | { name: 'author-list' } //                      '#/author'
   | { name: 'author-new' } //                       '#/author/new'
   | { name: 'author-edit'; questionId: number }; //  '#/author/12'
@@ -26,6 +27,7 @@ export function parseRoute(hash: string): Route {
     .split('/')
     .filter((p) => p !== '');
 
+  if (parts[0] === 'deeplink') return { name: 'deeplink' };
   if (parts[0] !== 'author') {
     const id = Number(parts[0]);
     return { name: 'solve', questionId: Number.isInteger(id) && id > 0 ? id : null };
@@ -44,6 +46,8 @@ export function routeHash(route: Route): string {
   switch (route.name) {
     case 'solve':
       return route.questionId == null ? '#/' : `#/${route.questionId}`;
+    case 'deeplink':
+      return '#/deeplink';
     case 'author-list':
       return '#/author';
     case 'author-new':

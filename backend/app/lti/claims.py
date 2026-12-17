@@ -23,7 +23,22 @@ CONTEXT = "https://purl.imsglobal.org/spec/lti/claim/context"
 AGS_ENDPOINT = "https://purl.imsglobal.org/spec/lti-ags/claim/endpoint"
 SCORE_SCOPE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
 
+# Deep Linking 2.0. A platform sends the settings claim when an instructor is choosing what
+# an activity should point at; the tool answers with a content_items claim in a JWT of its
+# own, and the data claim is an opaque string that must come back unchanged.
+DEEP_LINKING_SETTINGS = "https://purl.imsglobal.org/spec/lti-dl/claim/deep_linking_settings"
+CONTENT_ITEMS = "https://purl.imsglobal.org/spec/lti-dl/claim/content_items"
+DEEP_LINKING_DATA = "https://purl.imsglobal.org/spec/lti-dl/claim/data"
+
+# Parameters the tool asked the platform to store against a link, sent back on every launch
+# of it. This is how a deep-linked activity says which question it is.
+CUSTOM = "https://purl.imsglobal.org/spec/lti/claim/custom"
+CUSTOM_QUESTION_ID = "question_id"
+
 RESOURCE_LINK_REQUEST = "LtiResourceLinkRequest"
+DEEP_LINKING_REQUEST = "LtiDeepLinkingRequest"
+DEEP_LINKING_RESPONSE = "LtiDeepLinkingResponse"
+ACCEPTED_MESSAGE_TYPES = frozenset({RESOURCE_LINK_REQUEST, DEEP_LINKING_REQUEST})
 SUPPORTED_VERSION = "1.3.0"
 
 # Role URIs that mean "may author and mark", in the context role vocabulary. A launch carries
@@ -64,6 +79,38 @@ class LaunchIdentity(BaseModel):
     # Both empty unless the launch carried an AGS endpoint claim with the score scope.
     ags_lineitem_url: str | None = None
     ags_scopes: list[str] = []
+    # LtiResourceLinkRequest for an ordinary launch, LtiDeepLinkingRequest when an
+    # instructor is choosing what an activity should point at.
+    message_type: str = RESOURCE_LINK_REQUEST
+    # Where a deep linking response is posted, and the opaque string to echo back in it.
+    # Both None on an ordinary launch.
+    deep_link_return_url: str | None = None
+    deep_link_data: str | None = None
+    # The question this link was deep-linked to, from the custom claim. None on a link that
+    # was not deep-linked, which lands on the question list instead.
+    question_id: int | None = None
+
+
+def question_id_from(custom: dict | None) -> int | None:
+    """Read the deep-linked question id out of a launch's custom claim.
+
+    Platforms vary on what they store and send back: Moodle lowercases parameter names and
+    returns everything as a string, and a value the instructor edited by hand in the
+    activity settings could be anything at all. Anything that is not a positive integer is
+    treated as absent, which lands the launch on the question list.
+
+    Args:
+        custom: The value of the custom claim, or None if the launch carried none.
+
+    Returns:
+        The question id, or None.
+    """
+    raw = (custom or {}).get(CUSTOM_QUESTION_ID)
+    try:
+        value = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None
+    return value if value > 0 else None
 
 
 def role_from_claim(roles: list[str] | None) -> Role:

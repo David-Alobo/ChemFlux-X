@@ -21,10 +21,11 @@ function who(overrides: Partial<Me> = {}): Me {
 }
 
 const STUDENT = who({ role: 'student', is_staff: false, display_name: 'Sam' });
+const PICKER: Route = { name: 'deeplink' };
 
 describe('isAuthorRoute', () => {
-  it('knows the three authoring screens', () => {
-    expect([LIST, NEW, EDIT].every(isAuthorRoute)).toBe(true);
+  it('knows the authoring screens', () => {
+    expect([LIST, NEW, EDIT, PICKER].every(isAuthorRoute)).toBe(true);
   });
 
   it('leaves the solve side alone', () => {
@@ -94,5 +95,20 @@ describe('refusalFor', () => {
 
   it('never says the same thing to both', () => {
     expect(refusalFor(null)).not.toBe(refusalFor(STUDENT));
+  });
+});
+
+describe('the deep linking picker', () => {
+  it('waits rather than refusing while identity is in flight', () => {
+    expect(accessFor(PICKER, null, true)).toBe('wait');
+  });
+
+  it('is refused to a student', () => {
+    // It lists questions and posting a choice signs a response as this tool.
+    expect(accessFor(PICKER, STUDENT, false)).toBe('refuse');
+  });
+
+  it('is allowed to an instructor', () => {
+    expect(accessFor(PICKER, who(), false)).toBe('allow');
   });
 });

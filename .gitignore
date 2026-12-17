@@ -13,6 +13,10 @@ backend/storage/
 *.pem
 *.key
 
+# Screenshots the Moodle verification scripts write where they are run.
+browser_launch.png
+browser_deeplink.png
+
 # Node
 node_modules/
 frontend/dist/

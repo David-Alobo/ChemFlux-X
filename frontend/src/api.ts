@@ -195,8 +195,20 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   return res.json() as Promise<T>;
 }
 
+/** Where a deep linking choice must be posted, and the response to post. */
+export interface DeepLinkResponse {
+  return_url: string;
+  jwt: string;
+}
+
 export const api = {
   getMe: () => request<Me>('/api/me'),
+  chooseDeepLink: (questionId: number | null) =>
+    request<DeepLinkResponse>('/api/lti/deeplink', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ question_id: questionId }),
+    }),
   listQuestions: () => request<QuestionSummary[]>('/api/questions'),
   getQuestion: (id: number) => request<Question>(`/api/questions/${id}`),
   submitAttempt: (id: number, structure: string, hintsUsed = 0) =>

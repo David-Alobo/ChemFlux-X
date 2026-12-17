@@ -17,7 +17,9 @@ What is checked, and why each one matters:
               which is what stops the same token being replayed.
   deployment  must be a deployment registered for the platform; a launch from an unknown
               deployment of a known platform is refused rather than silently accepted.
-  message     must be an LtiResourceLinkRequest of version 1.3.0.
+  message     must be version 1.3.0, and either an LtiResourceLinkRequest (someone opening
+              the activity) or an LtiDeepLinkingRequest (an instructor choosing what the
+              activity should point at). Anything else is refused.
 """
 
 import jwt
@@ -94,8 +96,10 @@ def verify_launch(session: Session, id_token: str, nonce: str) -> tuple[LtiPlatf
 
     if token.get(claims.VERSION) != claims.SUPPORTED_VERSION:
         raise LaunchError(f"Only LTI {claims.SUPPORTED_VERSION} launches are accepted.")
-    if token.get(claims.MESSAGE_TYPE) != claims.RESOURCE_LINK_REQUEST:
-        raise LaunchError(f"Only a {claims.RESOURCE_LINK_REQUEST} is accepted here.")
+    message_type = token.get(claims.MESSAGE_TYPE)
+    if message_type not in claims.ACCEPTED_MESSAGE_TYPES:
+        accepted = " or ".join(sorted(claims.ACCEPTED_MESSAGE_TYPES))
+        raise LaunchError(f"Only a {accepted} is accepted here, not {message_type!r}.")
 
     deployment_id = token.get(claims.DEPLOYMENT_ID)
     known = (
@@ -121,6 +125,7 @@ def identity_from(token: dict) -> claims.LaunchIdentity:
     context = token.get(claims.CONTEXT) or {}
     link = token.get(claims.RESOURCE_LINK) or {}
     ags = token.get(claims.AGS_ENDPOINT) or {}
+    deep_link = token.get(claims.DEEP_LINKING_SETTINGS) or {}
     return claims.LaunchIdentity(
         issuer=token["iss"],
         subject=token["sub"],
@@ -134,4 +139,9 @@ def identity_from(token: dict) -> claims.LaunchIdentity:
         target_link_uri=token.get(claims.TARGET_LINK_URI, ""),
         ags_lineitem_url=ags.get("lineitem"),
         ags_scopes=list(ags.get("scope") or ()),
+        message_type=token.get(claims.MESSAGE_TYPE, claims.RESOURCE_LINK_REQUEST),
+        deep_link_return_url=deep_link.get("deep_link_return_url"),
+        # Absent is normal; the response claim is then omitted rather than sent as null.
+        deep_link_data=deep_link.get("data"),
+        question_id=claims.question_id_from(token.get(claims.CUSTOM)),
     )

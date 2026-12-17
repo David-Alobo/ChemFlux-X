@@ -174,9 +174,36 @@ Three things are deliberate:
 Access tokens are cached per platform and scope until a minute before they expire, and a 401
 from the score endpoint is retried once with a fresh one.
 
+### Choosing what an activity opens (Deep Linking)
+
+By default every launch lands on the question list. Deep linking lets an instructor point one
+activity at one question, which is what a weekly exercise usually wants.
+
+It runs once, when they add the activity. The VLE sends an `LtiDeepLinkingRequest` rather
+than a resource link request; the launch lands on a picker instead of the app; the question
+they choose goes back as a signed `LtiDeepLinkingResponse`, which the browser posts to the
+VLE. The VLE then stores `question_id` as a custom parameter against that link and sends it
+on every launch, so students land on `#/<id>`.
+
+The content item asks for a gradebook column at the same time, so an activity created this
+way can take a grade back without anyone having to switch it on afterwards.
+
+Two things are load-bearing:
+
+- **The picker is instructor-only in this tool, not only in the VLE.** A platform is not
+  required to have checked, and a student who reached it would be shown every question and
+  given a way to sign a response as this tool. The launch refuses with 403.
+- **The return URL comes from the session, never from the request.** It arrives in a launch
+  the platform signed and is kept in the cookie this tool signs, so nothing a later caller
+  says can redirect a signed response.
+
+An instructor can still edit the custom parameter by hand in the VLE's activity settings.
+Anything that is not a positive integer is ignored and the activity falls back to the
+question list, rather than breaking for a whole class over a typo.
+
 ### Not yet
 
-Deep linking is the rest of Phase 2.
+Phase 2 is done. Phase 3 is sharing and visibility, the review queue, and item statistics.
 
 ## How a mark is worked out
 
@@ -422,8 +449,8 @@ another host (see `frontend/.env.example`).
 |---|---|
 | **0 (done)** | Repo layout, data model, RDKit grading + validation, NMRium + Ketcher problem page, sample problem |
 | **1 (done)** | Question editor UI, JCAMP upload UI, author view of the validation report |
-| 2 (in progress) | ~~LTI 1.3 launch~~ done, ~~verified against real Moodle~~ done, ~~AGS grade passback~~ done; deep linking |
-| 3 | Sharing/visibility, review queue, flags, item statistics |
+| 2 | ~~LTI 1.3 launch~~, ~~verified against real Moodle~~, ~~AGS grade passback~~, ~~deep linking~~ -- done |
+| 3 (next) | Sharing/visibility, review queue, flags, item statistics |
 | 4 | Tutor agent with graded hints over the spectra |
 | 5 | Problem generator (PubChem/GDB → predicted spectra → difficulty by molecular complexity / assembly index) |
 
@@ -434,10 +461,12 @@ another host (see `frontend/.env.example`).
 - The frontend bundle is large (Ketcher's WebAssembly is inlined). Code-splitting the editor and viewer is a Phase 1 task.
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
 - **`CHEMFLUX_DEV_LOGIN=true` makes every request one dev instructor** (`app/deps.py`), so anyone reaching it reads every answer key. It is off by default and both `.env.example` files turn it on, so a local stack is open by design and nothing else is. If you copy an example file towards a deployment, that line is the one to delete.
-- **Grade passback writes one number.** A Score is posted to the line item the launch named; there is no line-item management, no reading results back, and no reconciliation if a post fails -- the warning in the log and `grade_reported: false` on the attempt are all there is. Deep linking is not built.
+- **Grade passback writes one number.** A Score is posted to the line item the launch named; there is no line-item management, no reading results back, and no reconciliation if a post fails -- the warning in the log and `grade_reported: false` on the attempt are all there is.
+- **Deep linking offers one question or the whole list.** A content item is a single `ltiResourceLink`; there is no way to attach a set of questions, no editing an activity's choice from inside this tool, and nothing is remembered about what a course already uses.
 - **Platforms are registered from the command line** (`python -m app.register_platform`). There is no admin UI and no dynamic registration, so an administrator needs shell access to the backend.
 - **A new client ID strands everyone's history.** Local users are keyed on (platform registration, LTI `sub`), and a registration is one (issuer, client ID) pair. If an administrator deletes and recreates the tool in Moodle, Moodle mints a fresh client ID, so every returning student becomes a new local user with no attempts and, because the old row still holds the address, no email. Reconfigure the existing tool rather than replacing it; observed in verification, not yet handled.
-- **The launch is verified against Moodle 5.3 and nothing else.** A student and a teacher launch were driven end to end on 17 December 2026, roles, the instructor gate and grade passback into the real gradebook included ([docs/lti-testing.md](docs/lti-testing.md) is the run). Canvas, Blackboard and Brightspace are untried, and so is anything that sends more than one role, an LTI Advantage deep link, or a launch with the name and email claims suppressed.
+- **The launch is verified against Moodle 5.3 and nothing else.** A student and a teacher launch were driven end to end on 17 December 2026, roles, the instructor gate, grade passback into the real gradebook and a deep linking round trip included ([docs/lti-testing.md](docs/lti-testing.md) is the run). Canvas, Blackboard and Brightspace are untried, and so is anything that sends more than one role or a launch with the name and email claims suppressed.
+- **One click of the deep linking flow is not driven.** Moodle 5 builds the activity settings form in JavaScript, so the teacher's final "Save" cannot be scripted. The verification writes the value Moodle's own return page says it will write, then launches the real activity with it; the click between those two is the gap.
 - **Only `App.tsx` is covered by a rendering test**, and only for who may see what. The editors and viewers (`QuestionEditor`, `SpectraManager`, `SpectraViewer`, `StructureEditor`) are stubbed wherever they appear, so a regression inside one of them, or in the NMRium/Ketcher wiring, still gets through.
 
 ## Licence

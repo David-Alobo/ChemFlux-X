@@ -9,6 +9,7 @@ import { Feedback } from './components/Feedback';
 import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
 import { AuthorList } from './components/AuthorList';
+import { DeepLinkPicker } from './components/DeepLinkPicker';
 import { QuestionEditor } from './components/QuestionEditor';
 import { prefersReducedMotion, reveal } from './reveal';
 import { hasSimulated } from './spectra';
@@ -51,6 +52,7 @@ export default function App() {
       </header>
 
       {route.name === 'solve' && <SolveView initialId={route.questionId} />}
+      {access === 'allow' && route.name === 'deeplink' && <DeepLinkPicker />}
       {access === 'wait' && <p className="muted placeholder">One moment…</p>}
       {access === 'refuse' && <p className="banner error placeholder">{refusalFor(me)}</p>}
       {access === 'allow' && route.name === 'author-list' && <AuthorList />}
