@@ -8,17 +8,22 @@ time, is in [`docs/lti-testing.md`](../../docs/lti-testing.md).
 
 | Script | Runs where | Does |
 |---|---|---|
-| `setup_lti.php` | inside the Moodle container | Creates the tool type, a course, `teacher1` and `student1`, and an External tool activity. Prints the issuer, client ID, deployment ID and the `register_platform` command. |
-| `drive_launch.py` | on your machine | Walks the whole launch with `httpx`, printing every hop, the claims Moodle sent, and what the instructor gate did. |
+| `setup_lti.php` | inside the Moodle container | Creates the tool type, a course, `teacher1` and `student1`, and an External tool activity with grades on. Prints the issuer, client ID, deployment ID and the `register_platform` command. |
+| `drive_launch.py` | on your machine | Walks the whole launch with `httpx`, printing every hop, the claims Moodle sent, what the instructor gate did, and whether a submitted score reached the gradebook. |
 | `browser_launch.py` | on your machine | Does the same in real Chrome, and reports the cookies Chrome kept and what `/api/me` returns from inside Moodle's iframe. |
 
 ```bash
-# in moodle-docker, with MOODLE_DOCKER_WWWROOT set
+# in moodle-docker, with MOODLE_DOCKER_WWWROOT set.
+# --publickeyfile is for a containerised Moodle, which cannot fetch the tool's keyset from
+# the Docker host; without it the tool type gets a keyset URL instead.
 cp /path/to/ChemFlux-X/tools/moodle/setup_lti.php "$MOODLE_DOCKER_WWWROOT/"
-bin/moodle-docker-compose exec webserver php setup_lti.php --toolbase=http://localhost:5173
+cp /path/to/ChemFlux-X/backend/lti-public-key.pem "$MOODLE_DOCKER_WWWROOT/"
+bin/moodle-docker-compose exec webserver php setup_lti.php \
+    --toolbase=http://localhost:5173 --publickeyfile=/var/www/html/lti-public-key.pem
 
 # in ChemFlux-X/backend, after registering what that printed
-uv run python ../tools/moodle/drive_launch.py --user student1 --cmid 2
+uv run python ../tools/moodle/drive_launch.py --user student1 --cmid 2 \
+    --structure "COc1ccc(cc1)C(C)=O"
 uv run python ../tools/moodle/drive_launch.py --user teacher1 --cmid 2
 uv run --with playwright python ../tools/moodle/browser_launch.py --user student1 --cmid 2
 ```

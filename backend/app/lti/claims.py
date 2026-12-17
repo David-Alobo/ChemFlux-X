@@ -16,6 +16,13 @@ RESOURCE_LINK = "https://purl.imsglobal.org/spec/lti/claim/resource_link"
 ROLES = "https://purl.imsglobal.org/spec/lti/claim/roles"
 CONTEXT = "https://purl.imsglobal.org/spec/lti/claim/context"
 
+# Assignment and Grade Services. The endpoint claim carries the URLs a score is
+# posted to and the scopes the platform is willing to grant for them. A launch that
+# omits it is a launch with no gradebook column behind it, which is normal: Moodle
+# sends it only when the activity accepts grades.
+AGS_ENDPOINT = "https://purl.imsglobal.org/spec/lti-ags/claim/endpoint"
+SCORE_SCOPE = "https://purl.imsglobal.org/spec/lti-ags/scope/score"
+
 RESOURCE_LINK_REQUEST = "LtiResourceLinkRequest"
 SUPPORTED_VERSION = "1.3.0"
 
@@ -53,6 +60,10 @@ class LaunchIdentity(BaseModel):
     context_title: str | None = None
     resource_link_id: str | None = None
     target_link_uri: str = ""
+    # Where a score for this link is posted, and what the platform will let us do there.
+    # Both empty unless the launch carried an AGS endpoint claim with the score scope.
+    ags_lineitem_url: str | None = None
+    ags_scopes: list[str] = []
 
 
 def role_from_claim(roles: list[str] | None) -> Role:

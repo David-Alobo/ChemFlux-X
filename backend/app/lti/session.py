@@ -29,6 +29,10 @@ class SessionClaims(BaseModel):
     role: Role
     platform_id: int | None = None
     context_id: str | None = None
+    # The lti_resource_links row this launch came through, so an attempt submitted later
+    # knows which gradebook column it belongs to. None when the launch carried no AGS
+    # endpoint, which is every launch into an activity that does not accept grades.
+    resource_link_id: int | None = None
 
 
 def issue(claims: SessionClaims) -> str:

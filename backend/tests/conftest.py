@@ -44,6 +44,13 @@ def db(tmp_path, monkeypatch):
 
 
 @pytest.fixture()
+def db_session(db):
+    """An open session on the test database, for code that takes one as an argument."""
+    with SessionLocal() as session:
+        yield session
+
+
+@pytest.fixture()
 def client(db, as_user):
     """A client acting as an instructor.
 

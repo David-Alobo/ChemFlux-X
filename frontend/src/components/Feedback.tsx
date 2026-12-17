@@ -1,13 +1,19 @@
 import type { AttemptResult } from '../api';
-import { resultHeading, resultTone } from '../result';
+import { gradeNotice, resultHeading, resultTone } from '../result';
 
 export function Feedback({ result }: { result: AttemptResult }) {
   const tone = resultTone(result);
   const heading = resultHeading(result);
+  const notice = gradeNotice(result);
 
   return (
     <section className={`feedback ${tone}`} aria-live="polite">
       <h3>{heading}</h3>
+      {notice && (
+        <p className="grade-notice" role="status">
+          {notice}
+        </p>
+      )}
       <ul className="feedback-messages">
         {result.feedback.map((f) => (
           <li key={f}>{f}</li>

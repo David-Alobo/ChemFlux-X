@@ -36,6 +36,9 @@ services:
       CHEMFLUX_DEV_LOGIN: ${CHEMFLUX_DEV_LOGIN:-false}
       CHEMFLUX_SESSION_SECRET: ${CHEMFLUX_SESSION_SECRET:-}
       CHEMFLUX_TOOL_BASE_URL: ${CHEMFLUX_TOOL_BASE_URL:-http://localhost:5173}
+      # Signs the token request that grade passback makes. Unset, no score is posted and
+      # attempts are still saved. Mount the key in yourself; it is not baked into the image.
+      CHEMFLUX_LTI_PRIVATE_KEY_FILE: ${CHEMFLUX_LTI_PRIVATE_KEY_FILE:-}
     volumes:
       - spectra:/data/storage
     ports:

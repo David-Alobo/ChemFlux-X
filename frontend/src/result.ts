@@ -17,6 +17,21 @@ export function resultTone(result: Pick<AttemptResult, 'correct' | 'needs_review
   return result.needs_review ? 'review' : 'partial';
 }
 
+/**
+ * What to tell the student about the gradebook, if anything.
+ *
+ * Only a refusal is worth a line. `true` is the ordinary case and needs no announcement, and
+ * `null`/`undefined` means there was no gradebook involved, which is not news either.
+ */
+export function gradeNotice(
+  result: Pick<AttemptResult, 'grade_reported'>,
+): string | null {
+  if (result.grade_reported === false) {
+    return 'Your mark was not recorded in the VLE. Tell your instructor what you answered.';
+  }
+  return null;
+}
+
 /** The score as a whole percentage, as shown to the student. */
 export function scorePercent(score: number): number {
   return Math.round(score * 100);

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { resultHeading, resultTone, scorePercent } from '../src/result';
+import { gradeNotice, resultHeading, resultTone, scorePercent } from '../src/result';
 
 describe('resultTone', () => {
   it('is correct for a right answer', () => {
@@ -50,5 +50,21 @@ describe('resultHeading', () => {
     const heading = resultHeading({ correct: false, needs_review: false, score: 1 / 3 });
     expect(heading).toBe('Not yet: 33%');
     expect(heading).not.toMatch(/\./);
+  });
+});
+
+describe('gradeNotice', () => {
+  it('says nothing when the platform accepted the mark', () => {
+    expect(gradeNotice({ grade_reported: true })).toBeNull();
+  });
+
+  it('says nothing when there was no gradebook involved', () => {
+    expect(gradeNotice({ grade_reported: null })).toBeNull();
+    expect(gradeNotice({})).toBeNull();
+  });
+
+  it('tells the student when the platform refused it', () => {
+    // The panel around it is identical either way, so silence here reads as success.
+    expect(gradeNotice({ grade_reported: false })).toMatch(/not recorded/i);
   });
 });

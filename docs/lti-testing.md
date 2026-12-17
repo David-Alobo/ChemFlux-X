@@ -96,10 +96,12 @@ The values it sets, if you are doing this through the UI instead:
 | Tool name | ChemFlux-X |
 | Tool URL | `http://localhost:5173/` |
 | LTI version | **LTI 1.3** |
-| Public key type | Keyset URL |
-| Public keyset URL | `http://localhost:5173/api/lti/jwks` |
+| Public key type | RSA key (see §6; Keyset URL anywhere Moodle can reach the tool) |
+| Public key | the contents of `lti-public-key.pem` |
 | Initiate login URL | `http://localhost:5173/api/lti/login` |
 | Redirection URI(s) | `http://localhost:5173/api/lti/launch` |
+| Privacy: share name / email | Always |
+| Services → IMS LTI Assignment and Grade Services | Use for grade sync and column management |
 
 Two things to get right:
 
@@ -109,13 +111,13 @@ Two things to get right:
   by the run above, where a containerised Moodle and a tool on the Docker host talked to each
   other through `localhost` with no `host.docker.internal` anywhere.
   This changes when AGS lands: a grade passback is the tool calling Moodle server-side, and
-  Moodle fetching the tool's keyset server-side, and *that* keyset URL will need a host the
-  Moodle container can resolve.
-- **Public key type.** This is where Moodle will look for *our* signing keys. The launch half
-  does not need them — we verify Moodle's signature, not the other way round. In the run
-  above the keyset URL pointed at `/api/lti/jwks`, which does not exist yet, and every launch
-  still worked. **Grade passback will not work until it does exist**; that is the next slice,
-  not a misconfiguration.
+  That changed with grade passback, which *is* the tool calling Moodle server-side and
+  Moodle checking the tool's signature. The tool reaching Moodle at `localhost:8080` is fine.
+  Moodle reaching the tool is not, and §6 is about what to do instead.
+- **Public key type.** This is where Moodle looks for *our* signing key. The launch half does
+  not need it — we verify Moodle's signature, not the other way round, and the first run here
+  launched fine with the keyset URL pointing at an endpoint that did not exist yet. Grade
+  passback does need it, and §6 covers which of the two settings to use.
 
 Whatever host you use must also be what `CHEMFLUX_TOOL_BASE_URL` is set to, and it must match
 the registered redirect URI exactly, scheme and port included. Moodle checks the incoming
@@ -192,6 +194,104 @@ uv run --with playwright python ../tools/moodle/browser_launch.py --user student
 
 That one drives real Chrome through the same launch and reports which cookies Chrome kept and
 what `/api/me` returns from inside the Moodle iframe.
+
+## 6. Grade passback
+
+A launch and a grade passback go opposite ways, and the second needs three things the first
+does not.
+
+**A signing key for this tool.** Asking Moodle for an access token means sending a JWT signed
+by us, which Moodle checks against the public key it holds. Generate a pair and point the
+backend at the private half:
+
+```bash
+cd backend
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out lti-private-key.pem
+openssl pkey -in lti-private-key.pem -pubout -out lti-public-key.pem
+CHEMFLUX_LTI_PRIVATE_KEY_FILE=lti-private-key.pem ... uv run uvicorn app.main:app ...
+```
+
+`*.pem` is git-ignored. With no key configured the tool posts nothing and says so in the
+attempt it returns; the attempt itself is saved either way.
+
+`GET /api/lti/jwks` then serves the public half as a JWKS, which is what a platform fetches
+when it is configured with a keyset URL:
+
+```json
+{"keys": [{"kty": "RSA", "kid": "ddfb921e…", "alg": "RS256", "use": "sig", "n": "…", "e": "AQAB"}]}
+```
+
+**A way for Moodle to get that key.** This is where a local stack differs from a real one.
+The Moodle container cannot reach a server on the Docker host: `host.docker.internal`,
+`172.17.0.1` and `host-gateway` all time out from inside the webserver container here, and
+WSL's own gateway cannot reach a Windows-side server bound to `127.0.0.1` either. A keyset
+URL of `http://localhost:5173/api/lti/jwks` therefore resolves to the container itself and
+fetches nothing. Moodle's other option is to hold the key directly, so `setup_lti.php` takes
+the public key as a file:
+
+```bash
+cp /path/to/ChemFlux-X/backend/lti-public-key.pem "$MOODLE_DOCKER_WWWROOT/"
+bin/moodle-docker-compose exec webserver php setup_lti.php \
+    --toolbase=http://localhost:5173 \
+    --publickeyfile=/var/www/html/lti-public-key.pem
+```
+
+Without `--publickeyfile` the script configures the keyset URL, which is the right setting
+for a deployment where the platform really can reach the tool.
+
+**Grades switched on, in two places.** Moodle sends the AGS endpoint claim only when both
+are set, and neither implies the other:
+
+| Where | Setting |
+|---|---|
+| Tool type | `ltiservice_gradesynchronization = 2` — *Use this service for grade sync and column management* |
+| Activity | `instructorchoiceacceptgrades = 1` and a non-zero maximum grade |
+
+`setup_lti.php` sets both. The first run of this slice had the activity right and the service
+off, and the launch carried no `lti-ags/claim/endpoint` at all — no error anywhere, just a
+missing claim. `drive_launch.py` now prints the claim, and says so when it is absent.
+
+### Running it
+
+```bash
+cd backend
+uv run python ../tools/moodle/drive_launch.py --user student1 --cmid 2 \
+    --structure "COc1ccc(cc1)C(C)=O"
+```
+
+Step 10 submits that answer and reports what came back:
+
+```
+[8] What Moodle actually claimed
+    endpoint: {"scope": ["…/lineitem", "…/lineitem.readonly", "…/result.readonly",
+               "…/score"], "lineitems": "http://localhost:8080/mod/lti/services.php/2/lineitems…"}
+
+[10] Grade passback: submit an attempt and see if the score reaches Moodle
+    POST attempt on question 1: 200
+    score 1.0  grade_reported: yes, the platform accepted it
+```
+
+And in Moodle's gradebook:
+
+```
+student1  ChemFlux-X activity  final=100.00000 / 100.00000
+```
+
+Submitting a wrong answer afterwards moved it to `0.00000 / 100.00000`, so the value
+transfers rather than just the fact of a post.
+
+### What this run corrected
+
+- **An instructor's score is refused, and that is correct.** Moodle answers `400` with an
+  empty body to a score for anyone who is not a graded participant, so a teacher trying a
+  question produced `grade_reported: false` — which would have told them their mark went
+  missing when nothing of the sort happened. The tool now skips passback for staff and
+  reports "no gradebook to post to" instead.
+- **`lti_grade_item_update()` lives in `mod/lti/lib.php`**, not `locallib.php`. Requiring
+  only the latter gives `Call to undefined function` at the point an existing activity is
+  switched to accepting grades.
+- **Turning grades on for an activity that already exists needs the grade item creating too.**
+  Setting the two columns on the `lti` row leaves no gradebook column to write into.
 
 ## What a real launch contains
 
