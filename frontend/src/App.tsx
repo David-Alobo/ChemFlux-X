@@ -9,6 +9,7 @@ import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
 import { AuthorList } from './components/AuthorList';
 import { QuestionEditor } from './components/QuestionEditor';
+import { prefersReducedMotion, reveal } from './reveal';
 import { hasSimulated } from './spectra';
 import { routeHash } from './route';
 import { useRoute } from './useRoute';
@@ -68,6 +69,7 @@ function SolveView({ initialId }: { initialId: number | null }) {
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const ketcher = useRef<Ketcher | null>(null);
+  const feedback = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     api
@@ -87,6 +89,13 @@ function SolveView({ initialId }: { initialId: number | null }) {
     setResult(null);
     api.getQuestion(selectedId).then(setQuestion).catch((e: Error) => setError(e.message));
   }, [selectedId]);
+
+  // The feedback arrives below the fold on a laptop, where the student sees nothing happen.
+  // Keyed on the result rather than done in submit() so it runs after the render that puts
+  // the feedback on the page, and so an unchanged result does not scroll again.
+  useEffect(() => {
+    if (result) reveal(feedback.current, prefersReducedMotion());
+  }, [result]);
 
   async function submit() {
     if (!question || !ketcher.current) return;
@@ -150,7 +159,9 @@ function SolveView({ initialId }: { initialId: number | null }) {
                 <button className="submit" onClick={submit} disabled={submitting}>
                   {submitting ? 'Checking…' : 'Check my structure'}
                 </button>
-                {result && <Feedback result={result} />}
+                <div className="answer-feedback" ref={feedback}>
+                  {result && <Feedback result={result} />}
+                </div>
               </div>
             </section>
           </>

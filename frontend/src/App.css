@@ -63,16 +63,28 @@
   border-radius: 10px;
   background: var(--surface);
   overflow: hidden;
+  /* The workspace is a flex column that scrolls, and a flex item shrinks by default. The
+     spectra panel has no height of its own, so it was shrunk to fit the window (141px of a
+     460px viewer at 1400x900) while the viewer inside kept its height and was cut off by
+     the `overflow: hidden` above. Let the workspace scroll instead. */
+  flex-shrink: 0;
 }
 .spectra-viewer { height: 460px; }
 .panel-message { padding: 24px; color: var(--muted); }
 .panel-message.error, .banner.error { color: #9b1c1c; }
 .banner.error { background: #fde8e8; padding: 10px 14px; border-radius: 8px; }
 
-.answer { display: grid; grid-template-columns: 1fr 320px; min-height: 480px; }
-.answer-editor { position: relative; border-right: 1px solid var(--border); }
+/* An explicit row rather than min-height: a wrong answer can produce seven bullets and a
+   checks table, and letting that stretch the row pushed the panel from 482px to 707px,
+   dragging the drawing area down with it for feedback nobody asked to be that tall. The row
+   is the editor's height; the feedback scrolls inside its own column. */
+.answer { display: grid; grid-template-columns: 1fr 320px; grid-template-rows: 480px; }
+.answer-editor { position: relative; border-right: 1px solid var(--border); min-height: 0; }
 .structure-editor { height: 480px; }
-.answer-side { padding: 16px; display: flex; flex-direction: column; gap: 16px; }
+.answer-side { padding: 16px; display: flex; flex-direction: column; gap: 16px; min-height: 0; }
+/* The button stays put; only the feedback under it moves. min-height: 0 because a flex item
+   will not shrink below its content without it, and then nothing scrolls. */
+.answer-feedback { flex: 1; min-height: 0; overflow-y: auto; }
 
 .submit {
   padding: 10px 16px;
