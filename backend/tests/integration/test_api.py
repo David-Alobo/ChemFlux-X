@@ -122,6 +122,33 @@ def test_publish_rejects_broken_answer_key(client):
     assert client.get(f"/api/questions/{q['id']}").json()["status"] == "draft"
 
 
+def test_publish_then_edit_with_a_broken_key_is_refused(client):
+    """A published question is in front of students, so its answer key must stay valid."""
+    q = _new_question(client)
+    assert client.post(f"/api/questions/{q['id']}/publish").status_code == 200
+
+    broken = SAMPLE_ANSWER_KEY.model_dump()
+    broken["formula"] = "C9H12O2"
+    r = client.put(f"/api/questions/{q['id']}", json={"title": "Broken", "answer_key": broken})
+    assert r.status_code == 422 and "C9H12O2" in str(r.json())
+
+    after = client.get(f"/api/questions/{q['id']}").json()
+    assert after["status"] == "published"  # not silently unpublished
+    assert after["version_id"] == q["version_id"]  # and nothing was written
+    assert after["title"] == q["title"]
+
+
+def test_a_draft_may_still_be_saved_with_a_broken_key(client):
+    """Drafts are for work in progress; publish is the gate, not every save."""
+    q = _new_question(client)
+    broken = SAMPLE_ANSWER_KEY.model_dump()
+    broken["formula"] = "C9H12O2"
+    body = {"title": "Work in progress", "answer_key": broken}
+    r = client.put(f"/api/questions/{q['id']}", json=body)
+    assert r.status_code == 200
+    assert not r.json()["validation_report"]["ok"]
+
+
 def test_duplicate_tags_are_collapsed(client):
     q = _new_question(client)  # sends ["ketone", "ketone", "aromatic"]
     with SessionLocal() as s:

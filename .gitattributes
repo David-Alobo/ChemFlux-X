@@ -1,0 +1,17 @@
+# Check every text file out with LF, whatever the machine. Without this, a clone on Windows
+# with core.autocrlf=true gets CRLF, `ruff format --check` fails in CI against a tree that
+# looked fine locally, and the Docker images build from files the Linux tools read differently.
+* text=auto eol=lf
+
+# Binary: never translate, never diff as text.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.woff binary
+*.woff2 binary
+
+# Generated; collapse them in pull request diffs.
+uv.lock linguist-generated=true
+frontend/package-lock.json linguist-generated=true

@@ -1,5 +1,9 @@
 # ChemFlux-X
 
+[![backend](https://github.com/David-Alobo/ChemFlux-X/actions/workflows/backend-tests.yml/badge.svg)](https://github.com/David-Alobo/ChemFlux-X/actions/workflows/backend-tests.yml)
+[![frontend](https://github.com/David-Alobo/ChemFlux-X/actions/workflows/frontend.yml/badge.svg)](https://github.com/David-Alobo/ChemFlux-X/actions/workflows/frontend.yml)
+[![stack](https://github.com/David-Alobo/ChemFlux-X/actions/workflows/stack.yml/badge.svg)](https://github.com/David-Alobo/ChemFlux-X/actions/workflows/stack.yml)
+
 ChemFlux-X is an open platform for learning chemistry: a shared, quality-checked question bank,
 structure-elucidation practice on real and simulated spectra, and chemistry-aware grading that
 explains *why* an answer is wrong. It plugs into existing learning management systems (Moodle,
@@ -7,15 +11,34 @@ Canvas) through LTI 1.3 rather than replacing them.
 
 ![Phase 0: spectra in NMRium, answer drawn in Ketcher, graded feedback](docs/phase0-screenshot.png)
 
+A student is given a formula and its spectra, draws a structure, and gets back a mark together
+with the reason for it: which check failed, and what in the data the drawing contradicts.
+
+**Try it in two commands:** `cp .env.example .env && docker compose up --build`, then open
+<http://localhost:5173>. The sample problem is seeded on first start.
+
 ### Background
 
-Some of the biggest challenges facing the field of chemistry include a lack of access to resources and information, a lack of diversity in the field, lack of funding for research, and poor industrialization majorly in third world countries, thereby, leaving us with limited opportunities. Additionally, there is a lack of public interest and awareness of chemistry, and a lack of collaboration between chemists. These challenges can make it difficult for chemists to make progress in their research and teaching which in turn has a great impact on socio-economic growth.
+Some of the biggest challenges facing the field of chemistry include a lack of access to
+resources and information, a lack of diversity in the field, lack of funding for research, and
+poor industrialization majorly in third world countries, thereby, leaving us with limited
+opportunities. Additionally, there is a lack of public interest and awareness of chemistry, and
+a lack of collaboration between chemists. These challenges can make it difficult for chemists
+to make progress in their research and teaching which in turn has a great impact on
+socio-economic growth.
 
-This project seeks to address some of those challenges with ChemFlux-X, for the <b>Democratization of Chemistry</b>.
+This project seeks to address some of those challenges with ChemFlux-X, for the
+**Democratization of Chemistry**.
 
 ### Introduction
 
-Democratizing chemistry involves removing barriers to access and use of chemistry labs, tools, and knowledge. This can include making chemistry tools and information available online, providing open access to chemistry labs, encouraging collaborations between chemists, and using social media to help spread chemistry knowledge. It also involves making sure that chemists from all backgrounds are represented in the field, creating an environment that welcomes and supports diverse viewpoints, and ensuring that everyone has the opportunity to learn and use chemistry.
+Democratizing chemistry involves removing barriers to access and use of chemistry labs, tools,
+and knowledge. This can include making chemistry tools and information available online,
+providing open access to chemistry labs, encouraging collaborations between chemists, and using
+social media to help spread chemistry knowledge. It also involves making sure that chemists
+from all backgrounds are represented in the field, creating an environment that welcomes and
+supports diverse viewpoints, and ensuring that everyone has the opportunity to learn and use
+chemistry.
 
 ## What it does (Phase 0)
 
@@ -30,6 +53,41 @@ Democratizing chemistry involves removing barriers to access and use of chemistr
 - **Versioned questions**: edits create a new version; attempts keep pointing at the version they were graded against.
 - **Simulated spectra are labelled** as such everywhere.
 
+## How a mark is worked out
+
+An exact match by InChIKey is full marks and stops there. Anything else is scored on the
+consistency checks, each carrying a weight from the answer key, and the total is multiplied by
+`partial_cap` so a near miss can never reach 100%.
+
+The sample problem (4-methoxyacetophenone, C₉H₁₀O₂) weights formula 0.20, ¹³C environments
+0.20, ¹H environments 0.15, molecular ion 0.10 and three required fragments 0.35 between them,
+with `partial_cap` 0.8. Three submissions, graded by the code in `app/grading/pipeline.py`:
+
+| Submission | Checks passed | Score |
+|---|---|---|
+| `COc1ccc(C(C)=O)cc1` — the answer | exact match, no checks needed | **100%** |
+| `COC(=O)c1ccc(C)cc1` — the ester isomer | formula, ¹³C, ¹H, MS, 1 of 3 fragments | **61%** |
+| `COc1cccc(C(C)=O)c1` — the meta isomer | formula, MS, 2 of 3 fragments | **43%** |
+| `CCO` — ethanol | none | **0%** |
+
+Each failed check carries its own feedback, written by the question's author, which is the part
+that does the teaching:
+
+> **¹³C environments** — Your structure has 9 distinct carbon environments; the ¹³C spectrum
+> shows 7.
+>
+> **Para-disubstituted benzene ring** — The aromatic region shows two 2H doublets. What
+> substitution pattern gives that?
+
+A structure that passes *every* check but is not the answer key is marked `needs_review` rather
+than wrong: it may be a genuine alternative the author did not think of.
+
+Two things to know before relying on the numbers. The molecular-ion check is not independent of
+the formula check — same composition, same exact mass — so a submission with the right formula
+collects both, and the formula is usually printed in the question anyway. And the environment
+counts are topological (see *Known limitations*). Treat the weights as a starting point to tune
+per question, not as a calibrated scheme.
+
 ## Layout
 
 ```
@@ -43,16 +101,20 @@ chemflux-x/
 ├── frontend/           React + Vite + TypeScript, NMRium + Ketcher
 ├── legacy/             original HTML/CSS mockup, kept for design reference
 ├── docs/
+├── .github/workflows/  CI: backend, frontend, whole-stack smoke test; CD: release images
+├── .env.example        settings for docker compose (copy to .env)
 └── docker-compose.yml  Postgres + API + web app
 ```
 
 ## Quick start (local, no Docker)
 
-Requirements: [uv](https://docs.astral.sh/uv/), Node.js 22+.
+Requirements: [uv](https://docs.astral.sh/uv/), Node.js 22+. No database to install: the
+backend defaults to SQLite, and no `.env` is needed to get going.
 
 ```bash
 # backend
 cd backend
+cp .env.example .env            # optional; the defaults work without it
 uv sync                         # creates .venv from uv.lock
 uv run alembic upgrade head     # SQLite by default (backend/chemflux.db)
 uv run python -m app.seed       # adds the sample problem with simulated spectra
@@ -93,19 +155,70 @@ uv run pytest --cov           # with coverage report
 uv run ruff check . && uv run ruff format --check .
 ```
 
-CI runs lint and the full suite on every push that touches `backend/`
-(`.github/workflows/backend-tests.yml`).
+Frontend tests use [Vitest](https://vitest.dev/) and sit beside the module they cover. The
+logic lives in plain importable modules rather than inside components, which is what makes it
+testable without a DOM:
+
+```
+src/
+├── api.ts        + api.test.ts        request shape, MOL blocks through JSON, error messages
+├── result.ts     + result.test.ts     correct / review / partial, score as a percentage
+└── spectra.ts    + spectra.test.ts    which spectra go to NMRium, path-safe file names
+```
+
+```bash
+cd frontend
+npm test            # vitest run
+npm run test:watch  # vitest in watch mode
+npm run lint        # oxlint
+npm run build       # tsc -b && vite build, so this type-checks too
+```
+
+The React components themselves are not rendered in tests: that needs jsdom plus stubs for
+Ketcher and NMRium, which is a Phase 1 job.
+
+## Continuous integration
+
+Four workflows in `.github/workflows/`:
+
+| Workflow | Runs on | What it does |
+|---|---|---|
+| `backend-tests.yml` | changes under `backend/` | `ruff check`, `ruff format --check`, `pytest --cov` |
+| `frontend.yml` | changes under `frontend/` | `npm ci`, `oxlint`, `vitest run`, `tsc -b && vite build`, uploads the bundle |
+| `stack.yml` | every push to `main` and every PR | `docker compose up --wait`, then checks the API is migrated, seeded and serving spectra, and that the web app is up |
+| `release.yml` | a pushed `v*` tag | builds both images and publishes them to this repository's GitHub Container Registry |
+
+`stack.yml` is the one that catches what the others cannot: a broken Dockerfile, a migration
+that only works on SQLite, a compose variable nobody substituted. There is no deployment target
+yet, so `release.yml` publishes images rather than deploying; adding a deploy means one more job
+with `needs: images`.
+
+A `.gitattributes` checks every text file out with LF, so a clone on Windows does not fail
+`ruff format --check` in CI over line endings alone.
 
 ## With Docker
 
 ```bash
+cp .env.example .env     # once; compose reads it automatically
 docker compose up --build
 # web app http://localhost:5173, API http://localhost:8000/docs
 ```
 
+Compose refuses to start without a `.env`, by design: the Postgres password used to be written
+into `docker-compose.yml`, and a committed password in a public repository is worse than a
+missing one. See `.env.example` for what to set and `## Configuration` below for the rest.
+
 ## Configuration
 
-Backend settings are environment variables prefixed `CHEMFLUX_` (or a `backend/.env` file):
+Two `.env.example` files, for the two ways of running it:
+
+- **`.env.example`** (repository root) → copy to `.env` for `docker compose`: Postgres
+  credentials, published ports, CORS origins.
+- **`backend/.env.example`** → copy to `backend/.env` for running the API on its own. Entirely
+  optional; every line is commented out, because the defaults need no setup.
+
+Both are git-ignored once copied. Backend settings are environment variables prefixed
+`CHEMFLUX_`:
 
 | Variable | Default | |
 |---|---|---|
@@ -170,7 +283,12 @@ another host (see `frontend/.env.example`).
 - The built-in simulator is first-order only (Lorentzian lines, no roofing or strong coupling). It's for demo data; use real spectra for teaching where possible.
 - The frontend bundle is large (Ketcher's WebAssembly is inlined). Code-splitting the editor and viewer is a Phase 1 task.
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
+- **Authentication is a placeholder.** Every request acts as one dev instructor (`app/deps.py`). Nothing here is ready to face students until LTI launches land in Phase 2.
+- The molecular-ion check is not independent of the formula check: same composition, same exact mass. A question that prints the formula in its prompt is handing the student 0.30 of the 1.00 before they draw anything. Worth re-weighting per question.
+- Frontend tests cover the logic modules only. Nothing renders a component, so a regression in the markup or in the NMRium/Ketcher wiring would get through.
 
 ## Licence
 
-To be decided by the project owner. Third-party: NMRium (MIT), Ketcher (Apache-2.0), RDKit (BSD-3-Clause).
+[MIT](LICENSE) — open source, permissive, and compatible with everything this depends on.
+
+Third-party: NMRium (MIT), Ketcher (Apache-2.0), RDKit (BSD-3-Clause).

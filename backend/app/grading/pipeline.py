@@ -8,6 +8,8 @@ Order of checks:
   4. passes everything but is not the key -> flagged for instructor review
 """
 
+from functools import lru_cache
+
 from pydantic import BaseModel
 
 from app.grading import chem
@@ -32,6 +34,33 @@ class GradeResult(BaseModel):
     feedback: list[str] = []
 
 
+@lru_cache(maxsize=512)
+def _accepted_inchikeys(accepted: tuple[str, ...], stereo: str) -> frozenset[str]:
+    """The InChIKeys of a key's accepted answers, skipping any that will not parse.
+
+    Cached, because the same answer key is re-read on every attempt at a question.
+
+    An unparseable accepted answer should not reach a student: validate_answer_key makes it an
+    error and publish refuses it. If one ever does, skipping it grades the attempt on the
+    remaining answers and the consistency checks, so the worst case is "not an exact match"
+    rather than a 500 in the middle of someone's assignment.
+
+    Args:
+        accepted: The answer key's accepted SMILES, as a tuple so this can be cached.
+        stereo: "ignore" or "strict", as the key sets it.
+
+    Returns:
+        One InChIKey per answer that parsed.
+    """
+    keys = set()
+    for smiles in accepted:
+        try:
+            keys.add(chem.inchikey(chem.parse_structure(smiles), stereo))
+        except chem.StructureError:
+            continue
+    return frozenset(keys)
+
+
 def grade(submission: str, key: AnswerKey) -> GradeResult:
     try:
         mol = chem.parse_structure(submission)
@@ -40,7 +69,7 @@ def grade(submission: str, key: AnswerKey) -> GradeResult:
 
     smiles = chem.canonical_smiles(mol)
     ikey = chem.inchikey(mol, key.stereo)
-    accepted = {chem.inchikey(chem.parse_structure(s), key.stereo) for s in key.accepted}
+    accepted = _accepted_inchikeys(tuple(key.accepted), key.stereo)
 
     if ikey in accepted:
         return GradeResult(
@@ -85,15 +114,25 @@ def _consistency_checks(mol, key: AnswerKey) -> list[Check]:
 
     got = chem.normalise_formula(chem.formula(mol))
     want = chem.normalise_formula(key.formula)
+    if got == want:
+        formula_feedback = ""
+    elif chem.parse_formula(got) == chem.parse_formula(want):
+        # Same atoms, different charge: say which, because "C2H3O2- is not C2H3O2" reads like
+        # a typo. RDKit sums the charge over the atoms, so a charge-separated nitro group is
+        # correctly neutral and only a genuinely ionised structure is caught here.
+        formula_feedback = (
+            f"Your structure has the right atoms but a net charge of "
+            f"{chem.formal_charge(mol):+d}; the formula given is {want}."
+        )
+    else:
+        formula_feedback = f"Your structure is {got}, but the formula given is {want}."
     checks.append(
         Check(
             id="formula",
             label="Molecular formula",
             passed=got == want,
             weight=w.get("formula", 0),
-            feedback=f"Your structure is {got}, but the formula given is {want}."
-            if got != want
-            else "",
+            feedback=formula_feedback,
         )
     )
 

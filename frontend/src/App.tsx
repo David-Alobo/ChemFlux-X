@@ -6,6 +6,7 @@ import { api, type AttemptResult, type Question, type QuestionSummary } from './
 import { Feedback } from './components/Feedback';
 import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
+import { hasSimulated } from './spectra';
 import './App.css';
 
 export default function App() {
@@ -51,7 +52,7 @@ export default function App() {
     }
   }
 
-  const simulated = question?.spectra.some((s) => s.is_simulated);
+  const simulated = question ? hasSimulated(question.spectra) : false;
 
   return (
     <div className="app">

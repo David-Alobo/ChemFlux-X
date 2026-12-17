@@ -1,0 +1,56 @@
+name: stack
+
+# The unit and API tests run against SQLite in-process. This is the only job that proves the
+# thing people actually start — three containers, Postgres, Alembic migrations and the seed —
+# comes up and answers. It catches what the other workflows cannot: a broken Dockerfile, a
+# migration that only works on SQLite, a compose variable nobody substituted.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Write a .env
+        run: |
+          cp .env.example .env
+          # Not a secret (this database exists for ninety seconds and is reachable only from
+          # inside the job), but it must not be the value in the committed example either.
+          sed -i "s/^POSTGRES_PASSWORD=.*/POSTGRES_PASSWORD=$(openssl rand -hex 16)/" .env
+
+      - name: Start the stack
+        run: docker compose up --build --detach --wait --wait-timeout 300
+
+      - name: The API answers and has been migrated and seeded
+        run: |
+          curl -fsS http://localhost:8000/api/health
+          curl -fsS http://localhost:8000/api/questions | tee /dev/stderr | grep -q '"title"'
+
+      - name: A spectrum file comes back as JCAMP-DX
+        run: |
+          id=$(curl -fsS http://localhost:8000/api/questions \
+               | python3 -c "import json,sys; print(json.load(sys.stdin)[0]['id'])")
+          curl -fsS "http://localhost:8000/api/questions/$id" \
+            | python3 -c "import json,sys; print(json.load(sys.stdin)['spectra'][0]['id'])" \
+            | xargs -I{} curl -fsS "http://localhost:8000/api/spectra/{}/file" \
+            | head -1 | grep -q '^##TITLE='
+
+      - name: The web app is served
+        run: curl -fsS http://localhost:5173/ | grep -qi "<title"
+
+      - name: Logs
+        if: always()
+        run: docker compose logs --no-color --tail 200
+
+      - name: Stop
+        if: always()
+        run: docker compose down --volumes

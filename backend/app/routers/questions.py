@@ -156,10 +156,28 @@ def update_question(question_id: int, body: QuestionIn, session: SessionDep, use
     """Edits always create a new version; past attempts keep pointing at the old one.
 
     Spectra are carried over to the new version unless replaced via the upload endpoint.
+
+    A draft may be saved in any state, broken answer key and all: that is what a draft is for,
+    and publish() is the gate. A *published* question is already in front of students, so an
+    edit whose answer key fails validation is refused rather than accepted. This keeps the
+    invariant the rest of the app relies on: a published question's current version always
+    validates. Refusing is preferred to silently unpublishing, which would pull a live question
+    out from under a class part way through a session.
     """
     q = _get_question(session, question_id)
     if q.author_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can edit")
+    if q.status == QuestionStatus.published:
+        report = validate_answer_key(body.answer_key)
+        if not report.ok:
+            raise HTTPException(
+                status.HTTP_422_UNPROCESSABLE_CONTENT,
+                {
+                    "message": "This question is published, so its answer key must stay valid. "
+                    "Nothing was changed.",
+                    "errors": report.errors,
+                },
+            )
     old = q.current_version
     v = _new_version(session, q, body, user, version_no=old.version_no + 1)
     for s in old.spectra:
