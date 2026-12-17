@@ -1,0 +1,145 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ChemFlux-X: end-to-end system figure.
+
+  Double-column journal width. The viewBox is in millimetres (1 unit = 1 mm), so
+  every stroke width and type size below is a true print measurement: headings
+  2.9 units = 8.2 pt, body 2.5 = 7.1 pt, annotations 2.1 = 6.0 pt. Nothing is
+  rescaled on export, so the sizes here are the sizes on the page.
+
+  The grading column follows backend/app/grading/pipeline.py: the four stages in
+  the order the code runs them, and the five consistency checks it can apply.
+  Keep the two in step.
+
+  Palette chosen and validated by check_palette.py; report in palette-check.txt.
+  Colour is never the only cue: the instructor path is dashed and every box is
+  labelled, so the figure survives greyscale printing.
+
+  Labels over the boundary rule carry a white halo (paint-order) so the rule
+  breaks behind the text rather than striking through it. No haloed label is
+  allowed to touch a coloured region border, or it would punch a hole in it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="180mm" height="100mm" viewBox="0 0 180 100">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333333"/>
+    </marker>
+    <style>
+      text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #333333; }
+      .region    { fill: none; stroke-width: 0.45; }
+      .card      { fill: #FFFFFF; stroke: #333333; stroke-width: 0.25; }
+      .h         { font-size: 2.9px; font-weight: 600; text-anchor: middle; }
+      .hs        { font-size: 2.4px; font-weight: 600; text-anchor: middle; }
+      .sub       { font-size: 2.1px; text-anchor: middle; fill: #6B6B6B; }
+      .lab       { font-size: 2.5px; text-anchor: middle; }
+      .small     { font-size: 2.1px; text-anchor: middle; }
+      .left      { font-size: 2.1px; text-anchor: start; }
+      .step      { font-size: 2.1px; text-anchor: start; font-weight: 600; }
+      .note      { font-size: 2.0px; text-anchor: start; fill: #5A5A5A; }
+      .halo      { paint-order: stroke; stroke: #FFFFFF; stroke-width: 1.0;
+                   stroke-linejoin: round; }
+      .flow      { fill: none; stroke: #333333; stroke-width: 0.35; marker-end: url(#arrow); }
+      .flow-dash { fill: none; stroke: #333333; stroke-width: 0.3;
+                   stroke-dasharray: 1.4 1.0; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="180" height="100" fill="#FFFFFF"/>
+
+  <!-- ===================== regions ===================== -->
+  <rect x="3" y="8" width="39" height="82" rx="1.5" class="region" stroke="#AA4499" fill="#F8EEF5"/>
+  <rect x="55" y="8" width="123" height="82" rx="1.5" class="region" stroke="#009E73" fill="#EDF8F4"/>
+
+  <text class="hs" x="22.5" y="13.6" fill="#AA4499">Virtual learning environment</text>
+  <text class="sub" x="22.5" y="17.4">Moodle, Canvas</text>
+  <text class="h" x="116.5" y="13.6" fill="#009E73">ChemFlux-X</text>
+  <text class="sub" x="116.5" y="17.4">open platform, LTI 1.3 tool</text>
+
+  <!-- ================ institutional boundary ================ -->
+  <line x1="48.5" y1="5" x2="48.5" y2="92" stroke="#333333" stroke-width="0.3"
+        stroke-dasharray="2 1.4"/>
+  <text class="small halo" x="48.5" y="4.2" font-weight="600">LTI 1.3</text>
+
+  <!-- ================ instructor path (dashed) ================ -->
+  <path class="flow-dash" d="M 37 22 L 70 22 L 70 25"/>
+  <text class="small" x="70" y="20.6">deep linking</text>
+
+  <!-- ===================== VLE contents ===================== -->
+  <rect x="8" y="28" width="29" height="11" rx="0.8" class="card"/>
+  <text class="lab" x="22.5" y="34.4">Course activity</text>
+
+  <rect x="8" y="62" width="29" height="11" rx="0.8" class="card"/>
+  <text class="lab" x="22.5" y="68.4">Gradebook</text>
+
+  <!-- ===================== launch ===================== -->
+  <path class="flow" d="M 37 33.5 L 59 33.5"/>
+  <text class="small halo" x="48.5" y="31.4">launch</text>
+  <text class="small halo" x="48.5" y="37.2">id_token</text>
+
+  <!-- ===================== question bank ===================== -->
+  <rect x="59" y="25" width="22" height="16" rx="0.8" class="card"/>
+  <text class="lab" x="70" y="31.6">Question bank</text>
+  <text class="small" x="70" y="36.2">spectra, formula</text>
+
+  <path class="flow" d="M 81 33.5 L 85 33.5"/>
+
+  <!-- ===================== student workspace ===================== -->
+  <rect x="85" y="23" width="34" height="20" rx="0.8" class="card"/>
+  <text class="lab" x="102" y="28.4" font-weight="600">Student workspace</text>
+  <text class="small" x="102" y="33.2">spectra viewer (NMRium)</text>
+  <text class="small" x="102" y="37.0">structure editor (Ketcher)</text>
+  <text class="small" x="102" y="40.8">draws a structure</text>
+
+  <!-- ===================== grading column ===================== -->
+  <rect x="133" y="20" width="42" height="68" rx="0.8" class="card"
+        stroke="#D55E00" stroke-width="0.45"/>
+  <text class="lab" x="154" y="25.4" font-weight="600" fill="#D55E00">Chemistry-aware grading</text>
+  <text class="sub" x="154" y="29.2">RDKit, in this order</text>
+
+  <text class="step" x="135.5" y="35.4">1  parse and sanitise</text>
+  <text class="note" x="138.5" y="38.8">unparseable: 0, with the reason</text>
+
+  <text class="step" x="135.5" y="44.0">2  InChIKey vs accepted</text>
+  <text class="note" x="138.5" y="47.4">match: full marks</text>
+
+  <text class="step" x="135.5" y="52.6">3  consistency with the data</text>
+  <text class="note" x="138.5" y="56.0">molecular formula</text>
+  <text class="note" x="138.5" y="59.4">&#185;&#179;C environments</text>
+  <text class="note" x="138.5" y="62.8">&#185;H environments</text>
+  <text class="note" x="138.5" y="66.2">required fragments (SMARTS)</text>
+  <text class="note" x="138.5" y="69.6">molecular ion (unweighted)</text>
+  <text class="note" x="138.5" y="73.0">weighted: partial credit</text>
+
+  <text class="step" x="135.5" y="78.6">4  all pass, not the key</text>
+  <text class="note" x="138.5" y="82.0">sent for instructor review</text>
+
+  <line x1="135.5" y1="83.6" x2="172.5" y2="83.6" stroke="#D55E00" stroke-width="0.2"/>
+  <text class="note" x="135.5" y="86.2" font-style="italic">feedback names the failed check</text>
+
+  <!-- the answer loop -->
+  <path class="flow" d="M 119 29 L 133 29"/>
+  <text class="small" x="126" y="27.6">structure</text>
+  <path class="flow" d="M 133 37.5 L 119 37.5"/>
+  <text class="small" x="126" y="36.1">feedback</text>
+  <text class="small" x="126" y="41.4" font-style="italic">redraw</text>
+
+  <!-- ===================== the mark returning ===================== -->
+  <path class="flow" d="M 133 68 L 119 68"/>
+  <text class="small" x="126" y="66.6">mark</text>
+
+  <rect x="85" y="62" width="34" height="13" rx="0.8" class="card"/>
+  <text class="lab" x="102" y="67.6">Attempt recorded</text>
+  <text class="small" x="102" y="71.8">structure, mark, reason</text>
+
+  <path class="flow" d="M 85 68.5 L 37 68.5"/>
+  <text class="small" x="70" y="66.9">score posted back (AGS)</text>
+
+  <!-- ===================== legend ===================== -->
+  <line x1="60" y1="96" x2="68" y2="96" stroke="#333333" stroke-width="0.35"
+        marker-end="url(#arrow)"/>
+  <text class="left" x="70" y="96.8">student path</text>
+  <line x1="105" y1="96" x2="113" y2="96" stroke="#333333" stroke-width="0.3"
+        stroke-dasharray="1.4 1.0" marker-end="url(#arrow)"/>
+  <text class="left" x="115" y="96.8">instructor path (deep linking)</text>
+</svg>
