@@ -1,12 +1,9 @@
 import type { AttemptResult } from '../api';
+import { resultHeading, resultTone } from '../result';
 
 export function Feedback({ result }: { result: AttemptResult }) {
-  const tone = result.correct ? 'correct' : result.needs_review ? 'review' : 'partial';
-  const heading = result.correct
-    ? 'Correct'
-    : result.needs_review
-      ? 'Sent for instructor review'
-      : `Not yet: ${Math.round(result.score * 100)}%`;
+  const tone = resultTone(result);
+  const heading = resultHeading(result);
 
   return (
     <section className={`feedback ${tone}`} aria-live="polite">

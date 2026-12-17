@@ -127,6 +127,87 @@ class TestFormula:
         assert chem.degree_of_unsaturation(formula) == dbe
 
 
+class TestFormulaWithoutHydrogen:
+    """Carbon-bearing formulae that have no hydrogen at all.
+
+    Hill order puts hydrogen second, but only when the molecule has any. Every carbon
+    compound in the parametrisation above has hydrogen, which is how normalise_formula
+    turned CCl4 into "CHCl4", with a hydrogen the molecule does not contain.
+    """
+
+    @pytest.mark.parametrize(
+        ("raw", "normalised"),
+        [
+            ("CCl4", "CCl4"),
+            ("Cl4C", "CCl4"),
+            ("CO2", "CO2"),
+            ("O2C", "CO2"),
+            ("C6Cl6", "C6Cl6"),
+            ("CS2", "CS2"),
+            ("CCl2F2", "CCl2F2"),
+        ],
+    )
+    def test_no_phantom_hydrogen(self, raw, normalised):
+        assert chem.normalise_formula(raw) == normalised
+
+    @pytest.mark.parametrize("smiles", ["ClC(Cl)(Cl)Cl", "O=C=O", "S=C=S", "FC(F)(Cl)Cl"])
+    def test_rdkits_own_output_is_already_normalised(self, smiles):
+        written = chem.formula(chem.parse_structure(smiles))
+        assert chem.normalise_formula(written) == written
+
+
+class TestCharge:
+    """Charge comes from RDKit for a structure, and off the end of the string for a key."""
+
+    @pytest.mark.parametrize(
+        ("smiles", "charge"),
+        [
+            ("CC(=O)[O-]", -1),
+            ("C[NH3+]", 1),
+            ("[O-]C(=O)CC(=O)[O-]", -2),
+            ("COc1ccc(C(C)=O)cc1", 0),
+            ("c1ccccc1[N+](=O)[O-]", 0),  # charge-separated nitro: the two cancel
+        ],
+    )
+    def test_formal_charge(self, smiles, charge):
+        assert chem.formal_charge(chem.parse_structure(smiles)) == charge
+
+    @pytest.mark.parametrize(
+        ("raw", "charge"),
+        [
+            ("C9H10O2", 0),
+            ("C2H3O2-", -1),  # the 2 belongs to the oxygen, not to the charge
+            ("C9H10NO2+", 1),
+            ("CH6N+2", 2),
+            ("C3H2O4-2", -2),
+            ("Ca+2", 2),
+            ("CH3NH3 1+", 1),  # sign last, which we read only when a space separates it
+            ("C2H3O2 2-", -2),
+        ],
+    )
+    def test_parse_charge(self, raw, charge):
+        assert chem.parse_charge(raw) == charge
+
+    @pytest.mark.parametrize(
+        ("raw", "counts"),
+        [
+            ("C2H3O2-", {"C": 2, "H": 3, "O": 2}),
+            ("C9H10NO2+", {"C": 9, "H": 10, "N": 1, "O": 2}),
+            ("CH3NH3 1+", {"C": 1, "H": 6, "N": 1}),
+        ],
+    )
+    def test_the_charge_does_not_disturb_the_element_counts(self, raw, counts):
+        assert chem.parse_formula(raw) == counts
+
+    @pytest.mark.parametrize("smiles", ["CC(=O)[O-]", "C[NH3+]", "[O-]C(=O)CC(=O)[O-]"])
+    def test_an_ion_round_trips(self, smiles):
+        written = chem.formula(chem.parse_structure(smiles))
+        assert chem.normalise_formula(written) == written
+
+    def test_an_ion_is_not_the_neutral_formula(self):
+        assert chem.normalise_formula("C2H3O2-") != chem.normalise_formula("C2H3O2")
+
+
 # --- environments, mass, fragments ---------------------------------------------------------
 
 

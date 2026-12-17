@@ -176,3 +176,50 @@ def test_ms_tolerance():
     assert _checks(ok)["ms"]
     key_off = key.model_copy(update={"observed": ObservedData(ms_mz=150.2, ms_tolerance=0.01)})
     assert not _checks(grade(ESTER_ISOMER, key_off))["ms"]
+
+
+# --- an answer key that should never have shipped ------------------------------------------
+
+
+class TestUnparseableAcceptedAnswer:
+    """validate_answer_key makes an unparseable accepted answer an error and publish refuses
+    it, so one reaches grade() only through a draft or a row written straight to the database.
+    When it does happen it must not take the student's attempt down with it: a 500 part way
+    through an assignment is worse than a mark of "not an exact match".
+    """
+
+    def test_grading_survives_an_unparseable_accepted_answer(self):
+        key = AnswerKey(accepted=["not a molecule"], formula="C2H6O")
+        result = grade("CCO", key)
+        assert not result.correct  # nothing to match against, so the checks decide
+        assert _checks(result)["formula"]
+
+    def test_the_answers_that_do_parse_still_match(self):
+        key = AnswerKey(accepted=["not a molecule", "CCO"], formula="C2H6O")
+        assert grade("CCO", key).correct
+
+    def test_no_accepted_answer_parses(self):
+        key = AnswerKey(accepted=["not a molecule", "C1CC"], formula="C2H6O")
+        result = grade("CCO", key)
+        assert not result.correct
+        assert 0 < result.score <= key.partial_cap
+
+    def test_keys_are_cached_separately(self):
+        """The InChIKey set is cached on (accepted, stereo); two keys must not share one."""
+        assert grade("CCO", AnswerKey(accepted=["CCO"], formula="C2H6O")).correct
+        assert not grade("CCO", AnswerKey(accepted=["CCC"], formula="C3H8")).correct
+
+
+# --- charge --------------------------------------------------------------------------------
+
+
+def test_right_atoms_wrong_charge_is_named_as_such():
+    key = AnswerKey(accepted=["[Ca]"], formula="Ca")
+    check = {c.id: c for c in grade("[Ca+2]", key).checks}["formula"]
+    assert not check.passed
+    assert "net charge of +2" in check.feedback
+
+
+def test_a_charge_separated_group_is_not_treated_as_charged():
+    key = AnswerKey(accepted=["c1ccccc1[N+](=O)[O-]"], formula="C6H5NO2")
+    assert grade("c1ccccc1[N+](=O)[O-]", key).correct

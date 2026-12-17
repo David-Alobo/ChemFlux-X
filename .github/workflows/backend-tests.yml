@@ -1,10 +1,13 @@
-name: backend tests
+name: backend
 
 on:
   push:
     paths: ["backend/**", ".github/workflows/backend-tests.yml"]
   pull_request:
     paths: ["backend/**", ".github/workflows/backend-tests.yml"]
+
+permissions:
+  contents: read
 
 jobs:
   test:

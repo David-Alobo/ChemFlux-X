@@ -31,7 +31,8 @@ def test_keys_are_unique_for_same_filename():
     [
         ("my spectrum.jdx", "my_spectrum.jdx"),
         ("../../etc/passwd", "passwd"),
-        ("C:\\data\\file.dx", "C_data_file.dx"),
+        ("C:\\data\\file.dx", "file.dx"),
+        ("sub/dir/file.jdx", "file.jdx"),
         ("weird#name?.jdx", "weird_name_.jdx"),
         ("", "file"),
     ],

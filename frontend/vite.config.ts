@@ -1,5 +1,6 @@
 import react from '@vitejs/plugin-react';
-import { defineConfig } from 'vite';
+// From vitest/config rather than vite, so the `test` block below is type-checked too.
+import { defineConfig } from 'vitest/config';
 
 // Where the dev server forwards /api requests. 127.0.0.1 rather than localhost so it always
 // matches uvicorn's default bind address (localhost can resolve to IPv6 ::1 on macOS).
@@ -12,4 +13,12 @@ export default defineConfig({
   define: { 'process.env': {}, global: 'globalThis' },
   server: { port: 5173, proxy },
   preview: { port: 5173, proxy },
+
+  // Unit tests cover the importable modules (src/api.ts, src/result.ts, src/spectra.ts), not
+  // the React components, so no DOM environment is needed and the suite stays fast. Rendering
+  // tests would need jsdom plus Ketcher and NMRium stubs; that is a Phase 1 job.
+  test: {
+    environment: 'node',
+    include: ['src/**/*.test.ts'],
+  },
 });

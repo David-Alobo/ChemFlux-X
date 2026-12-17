@@ -5,6 +5,7 @@ import { FileCollection } from 'file-collection';
 import { NMRium } from 'nmrium';
 
 import type { Spectrum } from '../api';
+import { nmrSpectra, spectraKey, spectrumFileName } from '../spectra';
 
 // One core for the whole app: registering the loader plugins is not free.
 const core = init();
@@ -19,8 +20,8 @@ export function SpectraViewer({ spectra }: { spectra: Spectrum[] }) {
   const [loaded, setLoaded] = useState<Loaded | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const nmr = spectra.filter((s) => !['IR', 'MS'].includes(s.kind));
-  const key = nmr.map((s) => s.id).join(',');
+  const nmr = nmrSpectra(spectra);
+  const key = spectraKey(nmr);
 
   useEffect(() => {
     let cancelled = false;
@@ -34,9 +35,9 @@ export function SpectraViewer({ spectra }: { spectra: Spectrum[] }) {
           if (!r.ok) throw new Error(`Could not load ${s.filename} (${r.status})`);
           return r.text();
         });
-        // The file name is what NMRium shows in its spectra list. Keep it path-safe: no '#', '?'
-        // or spaces, since file-collection treats names like URL paths.
-        await files.appendText(`${s.kind}-NMR-${s.id}.jdx`, text);
+        // The file name is what NMRium shows in its spectra list, and file-collection treats
+        // it as a URL path, so spectrumFileName strips anything that would mangle it.
+        await files.appendText(spectrumFileName(s), text);
       }
       const { state, aggregator } = await core.read(files);
       if (!state.data?.spectra?.length) throw new Error('no spectra could be parsed from the files');
