@@ -13,6 +13,7 @@ import { DeepLinkPicker } from './components/DeepLinkPicker';
 import { QuestionEditor } from './components/QuestionEditor';
 import { prefersReducedMotion, reveal } from './reveal';
 import { hasSimulated } from './spectra';
+import { EMPTY_STRUCTURE_HINT, isEmptyStructure } from './structure';
 import { routeHash } from './route';
 import { useRoute } from './useRoute';
 import './App.css';
@@ -70,6 +71,9 @@ function SolveView({ initialId }: { initialId: number | null }) {
   const [question, setQuestion] = useState<Question | null>(null);
   const [result, setResult] = useState<AttemptResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  // Shown when Check was pressed with nothing drawn. Not an error: the app is fine and the
+  // request was never made, so it sits by the button rather than in the workspace banner.
+  const [emptyHint, setEmptyHint] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const ketcher = useRef<Ketcher | null>(null);
   const feedback = useRef<HTMLDivElement | null>(null);
@@ -88,6 +92,7 @@ function SolveView({ initialId }: { initialId: number | null }) {
     if (selectedId == null) return;
     setQuestion(null);
     setResult(null);
+    setEmptyHint(false);
     api
       .getQuestion(selectedId)
       .then(setQuestion)
@@ -108,6 +113,13 @@ function SolveView({ initialId }: { initialId: number | null }) {
     try {
       // Molfile keeps the drawing exactly as drawn; the API accepts SMILES or MOL blocks.
       const structure = await ketcher.current.getMolfile('v2000');
+      // Nothing drawn. Sending it would score zero, save an attempt, and post that zero to
+      // the gradebook, so a stray click would cost the mark. The backend refuses it too.
+      if (isEmptyStructure(structure)) {
+        setEmptyHint(true);
+        return;
+      }
+      setEmptyHint(false);
       setResult(await api.submitAttempt(question.id, structure));
     } catch (e) {
       setFailure(describeFailure(e, isDev()));
@@ -172,6 +184,7 @@ function SolveView({ initialId }: { initialId: number | null }) {
                 <button className="submit" onClick={submit} disabled={submitting}>
                   {submitting ? 'Checking…' : 'Check my structure'}
                 </button>
+                {emptyHint && <p className="banner warning">{EMPTY_STRUCTURE_HINT}</p>}
                 <div className="answer-feedback" ref={feedback}>
                   {result && <Feedback result={result} />}
                 </div>
