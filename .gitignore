@@ -26,3 +26,8 @@ frontend/dist/
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# mermaid-cli re-emits the whole architecture document with the diagrams
+# replaced by image links. Only the images are wanted; the prose copy would
+# drift from docs/architecture.md the moment that file changed.
+docs/diagrams/architecture.md

@@ -5,6 +5,9 @@ How the system fits together end to end, as built at the close of Phase 2 (17 De
 Everything below describes code that exists. Where a table or an enum value is in the schema
 but nothing uses it yet, it is marked **scaffolded** rather than drawn as a working path.
 
+The diagrams are mermaid, which GitHub renders inline. For slides or printing, PNG renders
+of all of them are in [`diagrams/`](diagrams/) — see that folder's README to regenerate.
+
 ---
 
 ## 1. The whole system
