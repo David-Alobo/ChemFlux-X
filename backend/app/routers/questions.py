@@ -2,7 +2,7 @@ import logging
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
-from sqlalchemy import or_, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import storage
@@ -30,6 +30,7 @@ from app.schemas import (
     QuestionSummary,
     SpectrumOut,
 )
+from app.visibility import discoverable
 
 log = logging.getLogger(__name__)
 
@@ -113,12 +114,13 @@ def _new_version(session, q: Question, body: QuestionIn, user, version_no: int):
 
 @router.get("/questions", response_model=list[QuestionSummary])
 def list_questions(session: SessionDep, user: UserDep):
-    rows = session.scalars(
-        select(Question)
-        .where(Question.current_version_id.is_not(None))
-        .where(or_(Question.status == QuestionStatus.published, Question.author_id == user.id))
-        .order_by(Question.id)
-    ).all()
+    # Visibility governs the bank, not access: a student launched into a question reaches
+    # it through the resource link whatever its visibility, so narrowing this list can
+    # never stop a running assignment. See app/visibility.py.
+    stmt = discoverable(
+        select(Question).where(Question.current_version_id.is_not(None)), user, session
+    )
+    rows = session.scalars(stmt.order_by(Question.id)).all()
     return [
         QuestionSummary(
             id=q.id,

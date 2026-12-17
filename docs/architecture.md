@@ -351,10 +351,18 @@ erDiagram
 attempt was marked against. `Spectrum` rows are per-version too — one row per version,
 sharing a single stored file.
 
+`Course` and `Enrolment` are **populated on every launch**, not scaffolded: `_enrol` in
+`routers/lti.py` creates the course from the context claim and records the launching user's
+role on it. `Org` is created per registered LTI platform the first time someone launches
+from it, and courses hang off it.
+
+`Visibility` governs **discovery and reuse in the bank, not access**. A student launched
+into a question reaches it through the resource link whatever its visibility, so narrowing a
+question's visibility can never stop a running assignment; `app/visibility.py` holds the
+rule and `_can_view` still governs access (published, or the author).
+
 Scaffolded but unused: `QuestionFlag` and `ItemStats` (Phase 3), `TutorMessage` (Phase 4),
-`Org`/`OrgMember`/`Course`/`Enrolment`, and the `course`/`org`/`public` values of
-`Visibility` — `_can_view` currently distinguishes published from unpublished and author from
-everyone else.
+and `OrgMember`.
 
 ---
 
