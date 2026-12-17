@@ -293,6 +293,109 @@ transfers rather than just the fact of a post.
 - **Turning grades on for an activity that already exists needs the grade item creating too.**
   Setting the two columns on the `lti` row leaves no gradebook column to write into.
 
+## 7. Deep linking
+
+Deep linking runs once, when a teacher adds the activity. Moodle sends an
+`LtiDeepLinkingRequest` instead of a resource link request, the tool shows a picker, and the
+browser posts a signed response back. From then on every ordinary launch of that activity
+carries the chosen question as a custom parameter.
+
+It needs `lti_contentitem = 1` on the tool type, which `setup_lti.php` sets, and the same
+signing key as grade passback (§6) -- the response is a JWT the tool signs.
+
+### The protocol, with httpx
+
+```bash
+cd backend
+uv run python ../tools/moodle/drive_deeplink.py --typeid 8 --question 1
+```
+
+```
+[3] Through the OIDC hops to the tool
+    message_type: LtiDeepLinkingRequest
+    deep_link_return_url: http://localhost:8080/mod/lti/contentitem_return.php?course=2&id=8&sesskey=…
+    accept_types: ['ltiResourceLink']
+    accept_multiple: True
+    303 -> http://localhost:5173/#/deeplink
+
+[4] Choosing question 1
+    content_items: [{"type": "ltiResourceLink", "url": "http://localhost:5173",
+                     "title": "Unknown A: C9H10O2", "custom": {"question_id": "1"},
+                     "lineItem": {"scoreMaximum": 100, "label": "Unknown A: C9H10O2"}}]
+
+[5] Posting the signed response back to Moodle
+    200
+    in Moodle's return page: question_id=1
+```
+
+Moodle's return page carries the settings it will write into the activity, which is the
+clearest confirmation that it understood the response:
+
+```
+{"name":"Unknown A: C9H10O2", "toolurl":"http://localhost:5173", "instructorchoiceacceptgrades":1,
+ "grade_modgrade_point":100, "instructorcustomparameters":"question_id=1",
+ "selectcontentindicator":"Content selected"}
+```
+
+The `lineItem` in the content item is why `instructorchoiceacceptgrades` comes back as 1:
+asking for a gradebook column at deep-link time is what stops an activity being created with
+grades off, which would make §6 impossible for it.
+
+### The picker, in a real browser
+
+```bash
+uv run --with playwright python ../tools/moodle/browser_deeplink.py --typeid 8 \
+    --question "Unknown A"
+```
+
+```
+[3] What the instructor is offered
+    - The whole question list
+    - Unknown A: C9H10O2
+[5] What Moodle said
+    Successfully fetched tool configuration from the selected content.
+    instructorcustomparameters it will write: 'question_id=1'
+```
+
+### The other half: launching what was picked
+
+```bash
+uv run python ../tools/moodle/drive_launch.py --user student1 --cmid 2
+```
+
+```
+[6] POSTing the launch to the tool
+    303
+    redirect to: http://localhost:5173/#/1
+
+[8] What Moodle actually claimed
+    custom: {"question_id": "1"}
+```
+
+### What was not driven, and why
+
+**The teacher's final "Save".** Moodle 5 renders the activity settings form with JavaScript,
+and `course/modedit.php?add=lti` now answers "The manual creation of tools without a course
+tool definition is no longer supported", so neither httpx nor a scripted form POST can
+complete it. The run above instead wrote the `instructorcustomparameters` value that Moodle's
+own return page said it would write, and launched the real activity with it. Everything
+either side of that one click is driven against Moodle; the click itself is not.
+
+### What this run corrected
+
+- **`lti_contentitem` is a separate setting from the grade service.** Without it Moodle
+  offers no content selection at all and never sends an `LtiDeepLinkingRequest`.
+- **The picker must be an instructor-only screen in the tool, not just in the platform.**
+  Moodle is not required to have checked, and a student who reached it would be handed every
+  question plus a way to sign a response as this tool. The launch refuses with 403 and the
+  frontend treats `#/deeplink` as an authoring route.
+- **The return URL has to come from the session, not the request.** It arrives in a launch
+  the platform signed and is kept in the cookie this tool signs. Taking it from a form field
+  would let anyone holding a session point a signed response wherever they liked.
+- **A stale Vite dev server will serve a half-updated module.** The picker rendered nothing
+  for one run because the served transform of `App.tsx` had the new import but not the new
+  JSX. Restarting Vite fixed it; nothing was wrong with the code.
+
 ## What a real launch contains
 
 The claims Moodle 5.3 sent, trimmed to what this tool reads:

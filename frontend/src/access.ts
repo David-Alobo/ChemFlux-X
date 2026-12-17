@@ -11,8 +11,19 @@
 import type { Me } from './api';
 import type { Route } from './route';
 
-/** The routes that read or change answer keys. */
-const AUTHOR_ROUTES = new Set<Route['name']>(['author-list', 'author-new', 'author-edit']);
+/**
+ * The routes that read or change answer keys.
+ *
+ * 'deeplink' is here because the picker lists questions for an instructor to attach to an
+ * activity, and because posting a choice signs a response as this tool. The backend refuses
+ * a student either way; this keeps the screen from being offered at all.
+ */
+const AUTHOR_ROUTES = new Set<Route['name']>([
+  'deeplink',
+  'author-list',
+  'author-new',
+  'author-edit',
+]);
 
 /** Whether a route is part of the authoring side. */
 export function isAuthorRoute(route: Route): boolean {

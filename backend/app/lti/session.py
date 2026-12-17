@@ -33,6 +33,12 @@ class SessionClaims(BaseModel):
     # knows which gradebook column it belongs to. None when the launch carried no AGS
     # endpoint, which is every launch into an activity that does not accept grades.
     resource_link_id: int | None = None
+    # Set only by a deep linking launch, and the reason this state lives in the cookie
+    # rather than in a form field: the return URL comes from a launch the platform signed,
+    # so nothing a later request says can redirect a signed response somewhere else.
+    deep_link_return_url: str | None = None
+    deep_link_data: str | None = None
+    deep_link_deployment_id: str | None = None
 
 
 def issue(claims: SessionClaims) -> str:

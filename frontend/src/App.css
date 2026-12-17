@@ -92,6 +92,37 @@
 .feedback.partial { background: #fdf1e7; }
 .feedback.review { background: #e8f0fd; }
 .feedback-messages { margin: 0 0 8px; padding-left: 18px; line-height: 1.45; }
+
+/* The deep linking picker: an instructor choosing what an activity opens, inside the VLE's
+   iframe, which is short and often narrow. One full-width choice per row, its explanation
+   under it rather than beside it, so a long question title does not squeeze the button into
+   a sliver. */
+.deeplink {
+  /* The app is a sidebar-and-workspace grid; the picker is a whole screen of its own, so
+     it spans both columns rather than sitting in the 240px sidebar track. */
+  grid-column: 1 / -1;
+  padding: 16px 20px;
+  max-width: 720px;
+  overflow-y: auto;
+}
+.deeplink h2 { margin: 0 0 4px; font-size: 18px; }
+.deeplink-choices { list-style: none; margin: 12px 0; padding: 0; }
+.deeplink-choices li { margin-bottom: 8px; }
+.deeplink-choices button {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--surface);
+  font: inherit;
+  cursor: pointer;
+  color: var(--text);
+}
+.deeplink-choices button:hover:not(:disabled) { background: var(--hover); border-color: var(--accent); }
+.deeplink-choices button:disabled { opacity: 0.5; cursor: not-allowed; }
+.deeplink-choices .hint { display: block; margin: 4px 2px 0; font-size: 13px; }
 /* A mark the VLE refused. Not an error in the app, so not red, but the student has to
    see it: the rest of the panel looks exactly like a mark that was recorded. */
 .grade-notice { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid #b06000;

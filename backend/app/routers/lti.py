@@ -10,6 +10,11 @@ The flow, as the browser sees it:
      with the state from step 2.
   4. The token is verified (app.lti.launch), the user is mapped to a local row, a session
      cookie is set, and the browser is redirected into the app.
+
+Setting the activity up runs the same two endpoints with a different message type. An
+instructor adding the activity arrives as an LtiDeepLinkingRequest, lands on the picker
+instead of the app, and POSTs their choice to /api/lti/deeplink, which signs the response
+the browser hands back to the platform. See app.lti.deeplink.
 """
 
 import secrets
@@ -18,12 +23,14 @@ from urllib.parse import urlencode
 
 from fastapi import APIRouter, Form, HTTPException, Request, Response, status
 from fastapi.responses import RedirectResponse
+from pydantic import BaseModel
 from sqlalchemy.orm import Session
 
 from app.config import settings
-from app.deps import SessionDep
+from app.deps import PrincipalDep, SessionDep
 from app.lti import identity_from, verify_launch
-from app.lti.claims import SCORE_SCOPE, LaunchIdentity
+from app.lti.claims import DEEP_LINKING_REQUEST, SCORE_SCOPE, LaunchIdentity
+from app.lti.deeplink import DeepLinkError, content_item, response_jwt
 from app.lti.launch import LaunchError
 from app.lti.session import SessionClaims, issue
 from app.lti.toolkey import public_jwks
@@ -35,6 +42,9 @@ from app.models import (
     LtiPlatform,
     LtiResourceLink,
     LtiUserMap,
+    Question,
+    QuestionStatus,
+    Role,
     User,
 )
 
@@ -195,8 +205,26 @@ def launch(
     link = _record_link(session, platform, identity)
     session.commit()
 
-    target = identity.target_link_uri or settings.tool_base_url
-    response = RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
+    deep_linking = identity.message_type == DEEP_LINKING_REQUEST
+    if deep_linking:
+        # Choosing what an activity points at is an instructor's job, and the platform is
+        # not required to have checked. A student who reached this would be handed a list
+        # of every question, published or not, and a way to sign a response as this tool.
+        if identity.role != Role.instructor:
+            raise HTTPException(
+                status.HTTP_403_FORBIDDEN,
+                "Only an instructor can choose what this activity opens.",
+            )
+        if not identity.deep_link_return_url:
+            raise HTTPException(
+                status.HTTP_400_BAD_REQUEST,
+                "This deep linking request carried no return URL, so there is nowhere to "
+                "send a choice back to.",
+            )
+
+    response = RedirectResponse(
+        _landing(identity, deep_linking), status_code=status.HTTP_303_SEE_OTHER
+    )
     response.set_cookie(
         settings.session_cookie,
         issue(
@@ -206,6 +234,9 @@ def launch(
                 platform_id=platform.id,
                 context_id=context_id,
                 resource_link_id=link.id if link else None,
+                deep_link_return_url=identity.deep_link_return_url if deep_linking else None,
+                deep_link_data=identity.deep_link_data if deep_linking else None,
+                deep_link_deployment_id=identity.deployment_id if deep_linking else None,
             )
         ),
         max_age=settings.session_max_age_s,
@@ -215,6 +246,108 @@ def launch(
         path="/",
     )
     return response
+
+
+def _landing(identity: LaunchIdentity, deep_linking: bool) -> str:
+    """Where in the app to drop the browser after a launch.
+
+    Args:
+        identity: The verified launch.
+        deep_linking: Whether this launch was an instructor setting the activity up.
+
+    Returns:
+        An absolute URL. The app routes on the hash, so the question a deep-linked activity
+        was pointed at is a fragment rather than a path: the launch URL registered with the
+        platform must not change per activity.
+    """
+    base = identity.target_link_uri or settings.tool_base_url
+    if deep_linking:
+        return f"{base.rstrip('/')}/#/deeplink"
+    if identity.question_id is not None:
+        return f"{base.rstrip('/')}/#/{identity.question_id}"
+    return base
+
+
+class DeepLinkChoice(BaseModel):
+    """Which question an instructor picked in the deep linking picker."""
+
+    # None means "the question list", for an activity meant to offer everything published in
+    # the course rather than one item.
+    question_id: int | None = None
+
+
+class DeepLinkResponse(BaseModel):
+    """A signed response and where the browser must post it."""
+
+    return_url: str
+    jwt: str
+
+
+@router.post("/deeplink", response_model=DeepLinkResponse)
+def deeplink(
+    choice: DeepLinkChoice, session: SessionDep, principal: PrincipalDep
+) -> DeepLinkResponse:
+    """Sign the deep linking response for the question the instructor picked.
+
+    The browser posts the result to the platform as a form; this endpoint does not do it,
+    because the platform expects a top-level form POST from the page the instructor is
+    looking at, not a server-to-server call.
+
+    Args:
+        choice: The question picked, or none for the question list.
+        session: Database session.
+        principal: The caller, whose session carries the return URL from the launch.
+
+    Returns:
+        The signed JWT and the URL to post it to.
+
+    Raises:
+        HTTPException: 409 when this session did not come from a deep linking launch, 404
+            when the question does not exist or is not publishable, and 500 when the tool
+            has no signing key.
+    """
+    return_url = principal.deep_link_return_url
+    if not return_url or not principal.deep_link_deployment_id:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            "This session did not come from a deep linking request, so there is nothing to "
+            "answer. Add the activity again from your course.",
+        )
+    if not principal.is_staff:
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN, "Only an instructor can choose what an activity opens."
+        )
+
+    platform = session.get(LtiPlatform, principal.platform_id)
+    if platform is None:
+        raise HTTPException(status.HTTP_409_CONFLICT, "This session names no platform.")
+
+    items: list[dict] = []
+    if choice.question_id is not None:
+        question = session.get(Question, choice.question_id)
+        if question is None or question.status != QuestionStatus.published:
+            # A draft would launch into "not found" for every student in the course, which
+            # the instructor would not discover until someone opened it.
+            raise HTTPException(
+                status.HTTP_404_NOT_FOUND,
+                "That question is not published, so an activity cannot point at it yet.",
+            )
+        # The title is on the version, and the one shown in the course should be the title
+        # as it stands now rather than whatever it was when the question was first written.
+        title = question.current_version.title if question.current_version else "ChemFlux-X"
+        items.append(content_item(question.id, title, settings.tool_base_url))
+
+    try:
+        token = response_jwt(
+            platform,
+            principal.deep_link_deployment_id,
+            items,
+            principal.deep_link_data,
+        )
+    except DeepLinkError as exc:
+        raise HTTPException(status.HTTP_500_INTERNAL_SERVER_ERROR, str(exc)) from exc
+
+    return DeepLinkResponse(return_url=return_url, jwt=token)
 
 
 def _map_user(session: Session, platform: LtiPlatform, identity: LaunchIdentity) -> User:

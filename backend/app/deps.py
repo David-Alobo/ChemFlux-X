@@ -54,6 +54,9 @@ class Principal:
         role: Role,
         platform_id: int | None = None,
         resource_link_id: int | None = None,
+        deep_link_return_url: str | None = None,
+        deep_link_data: str | None = None,
+        deep_link_deployment_id: str | None = None,
     ):
         """Hold a resolved caller.
 
@@ -64,11 +67,20 @@ class Principal:
             resource_link_id: The lti_resource_links row the launch came through, which is
                 what says where a grade for this work belongs. None for a dev session, and
                 for a launch into an activity that does not accept grades.
+            deep_link_return_url: Where a deep linking response is posted. Set only by a
+                deep linking launch, and carried here rather than taken from a request so
+                that nothing a later caller says can redirect a signed response.
+            deep_link_data: The opaque string to echo in that response.
+            deep_link_deployment_id: The deployment the deep linking request named, which
+                the response must name too.
         """
         self.user = user
         self.role = role
         self.platform_id = platform_id
         self.resource_link_id = resource_link_id
+        self.deep_link_return_url = deep_link_return_url
+        self.deep_link_data = deep_link_data
+        self.deep_link_deployment_id = deep_link_deployment_id
 
     @property
     def id(self) -> int:
@@ -108,7 +120,15 @@ def current_principal(request: Request, session: SessionDep) -> Principal:
     if user is None:
         # The session outlived the user: treat it as signed out rather than 500.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session is no longer valid.")
-    return Principal(user, claims.role, claims.platform_id, claims.resource_link_id)
+    return Principal(
+        user,
+        claims.role,
+        claims.platform_id,
+        claims.resource_link_id,
+        claims.deep_link_return_url,
+        claims.deep_link_data,
+        claims.deep_link_deployment_id,
+    )
 
 
 def current_user(principal: Annotated[Principal, Depends(current_principal)]) -> User:

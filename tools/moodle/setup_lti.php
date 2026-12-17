@@ -100,6 +100,11 @@ $config->lti_launchcontainer = LTI_LAUNCH_CONTAINER_EMBED_NO_BLOCKS;
 // endpoint claim, whatever the activity says, and the tool has nowhere to post a score.
 $config->ltiservice_gradesynchronization = 2;
 
+// Deep linking: offer the teacher a "Select content" button when they add the activity, so
+// they can pick which question it opens. Without this Moodle never sends an
+// LtiDeepLinkingRequest and every activity lands on the question list.
+$config->lti_contentitem = 1;
+
 $typeid = lti_add_type($type, $config);
 cli_writeln("Created tool type id {$typeid}");
 

@@ -64,6 +64,36 @@ def registered(db):
 
 
 @pytest.fixture()
+def tool_key(monkeypatch):
+    """Give the tool its own signing key, which deep linking needs and a launch does not.
+
+    Args:
+        monkeypatch: pytest's patcher.
+
+    Yields:
+        The RSA private key the tool signs responses with.
+    """
+    from cryptography.hazmat.primitives import serialization
+
+    from app.lti.toolkey import forget_key
+
+    key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
+    monkeypatch.setattr(settings, "lti_private_key_file", None)
+    monkeypatch.setattr(
+        settings,
+        "lti_private_key",
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        ).decode(),
+    )
+    forget_key()
+    yield key
+    forget_key()
+
+
+@pytest.fixture()
 def browser(registered, jwks):
     """A client on https, so the Secure session cookie is actually kept."""
     with TestClient(app, base_url="https://tool.example.org") as client:
@@ -256,8 +286,11 @@ def test_an_unregistered_deployment_is_refused(browser, platform_key):
 
 
 def test_the_wrong_message_type_is_refused(browser, platform_key):
-    response = do_launch(browser, platform_key, message_type="LtiDeepLinkingRequest")
+    # LtiDeepLinkingRequest is accepted now and has its own tests below; this is for a
+    # message this tool does not implement at all.
+    response = do_launch(browser, platform_key, message_type="LtiSubmissionReviewRequest")
     assert response.status_code == 400
+    assert "LtiSubmissionReviewRequest" in response.json()["detail"]
 
 
 def test_an_older_lti_version_is_refused(browser, platform_key):
@@ -332,3 +365,185 @@ def test_a_login_from_an_unknown_issuer_is_refused(browser):
 def test_a_login_with_no_issuer_is_refused(browser):
     response = browser.post("/api/lti/login", data={}, follow_redirects=False)
     assert response.status_code == 400
+
+
+# --- deep linking --------------------------------------------------------------------------
+#
+# Setting the activity up, rather than opening it. The instructor arrives with a different
+# message type, lands on the picker instead of the app, and posts their choice back.
+
+RETURN_URL = "https://moodle.example.org/mod/lti/contentitem_return.php?course=2&id=3"
+
+
+def deep_link_settings(**overrides) -> dict:
+    """The deep linking settings claim a platform sends.
+
+    Args:
+        **overrides: Fields to replace or, with a value of None, remove.
+
+    Returns:
+        The claim value.
+    """
+    settings_claim = {
+        "deep_link_return_url": RETURN_URL,
+        "accept_types": ["ltiResourceLink"],
+        "accept_presentation_document_targets": ["iframe", "window"],
+        "accept_multiple": False,
+        "data": "opaque-from-moodle",
+    }
+    for key, value in overrides.items():
+        if value is None:
+            settings_claim.pop(key, None)
+        else:
+            settings_claim[key] = value
+    return settings_claim
+
+
+def do_deep_link_launch(client, platform_key, **overrides):
+    """Launch as an instructor setting the activity up.
+
+    Args:
+        client: The test client.
+        platform_key: The platform's signing key.
+        **overrides: Passed through to do_launch.
+
+    Returns:
+        The launch response.
+    """
+    overrides.setdefault(c.DEEP_LINKING_SETTINGS, deep_link_settings())
+    return do_launch(
+        client,
+        platform_key,
+        message_type=c.DEEP_LINKING_REQUEST,
+        **overrides,
+    )
+
+
+def published_question(author_id: int, title: str = "Unknown A: C9H10O2") -> int:
+    """Put one published question in the database.
+
+    Args:
+        author_id: Who owns it.
+        title: Its title, which becomes the activity's name in the course.
+
+    Returns:
+        The question id.
+    """
+    from app.models import Question, QuestionStatus, QuestionVersion
+
+    with SessionLocal() as s:
+        question = Question(author_id=author_id, status=QuestionStatus.published)
+        s.add(question)
+        s.flush()
+        version = QuestionVersion(
+            question_id=question.id, version_no=1, title=title, created_by=author_id
+        )
+        s.add(version)
+        s.flush()
+        question.current_version_id = version.id
+        s.commit()
+        return question.id
+
+
+def test_a_deep_linking_launch_lands_on_the_picker(browser, platform_key):
+    response = do_deep_link_launch(browser, platform_key)
+    assert response.status_code == 303
+    # Not the app proper: the instructor is here to choose, not to answer questions.
+    assert response.headers["location"].endswith("/#/deeplink")
+
+
+def test_a_student_cannot_reach_the_picker(browser, platform_key):
+    # The platform is not required to have checked, and a student who got here would be
+    # handed every question plus a way to sign a response as this tool.
+    response = do_deep_link_launch(browser, platform_key, roles=[LEARNER])
+    assert response.status_code == 403
+
+
+def test_a_deep_linking_request_with_no_return_url_is_refused(browser, platform_key):
+    response = do_deep_link_launch(
+        browser,
+        platform_key,
+        **{c.DEEP_LINKING_SETTINGS: deep_link_settings(deep_link_return_url=None)},
+    )
+    assert response.status_code == 400
+    assert "nowhere to send" in response.json()["detail"]
+
+
+def test_the_picker_signs_a_response_for_the_question_chosen(browser, platform_key, tool_key):
+    do_deep_link_launch(browser, platform_key)
+    with SessionLocal() as s:
+        author = s.query(User).first()
+        author_id = author.id
+    question_id = published_question(author_id)
+
+    response = browser.post("/api/lti/deeplink", json={"question_id": question_id})
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["return_url"] == RETURN_URL
+
+    payload = jwt.decode(
+        body["jwt"],
+        key=tool_key.public_key(),
+        algorithms=["RS256"],
+        audience=ISSUER,
+        issuer=CLIENT_ID,
+    )
+    assert payload[c.MESSAGE_TYPE] == c.DEEP_LINKING_RESPONSE
+    assert payload[c.DEEP_LINKING_DATA] == "opaque-from-moodle"
+    [item] = payload[c.CONTENT_ITEMS]
+    assert item["custom"] == {"question_id": str(question_id)}
+    assert item["title"] == "Unknown A: C9H10O2"
+
+
+def test_the_picker_can_choose_the_question_list(browser, platform_key, tool_key):
+    do_deep_link_launch(browser, platform_key)
+    response = browser.post("/api/lti/deeplink", json={"question_id": None})
+    assert response.status_code == 200
+    payload = jwt.decode(
+        response.json()["jwt"],
+        key=tool_key.public_key(),
+        algorithms=["RS256"],
+        audience=ISSUER,
+        issuer=CLIENT_ID,
+    )
+    # No content item at all: the activity keeps the tool's own URL, so it opens the list.
+    assert payload[c.CONTENT_ITEMS] == []
+
+
+def test_an_unpublished_question_cannot_be_linked(browser, platform_key, tool_key):
+    from app.models import Question, QuestionStatus
+
+    do_deep_link_launch(browser, platform_key)
+    with SessionLocal() as s:
+        author_id = s.query(User).first().id
+        draft = Question(author_id=author_id, status=QuestionStatus.draft)
+        s.add(draft)
+        s.commit()
+        draft_id = draft.id
+
+    # A draft would launch into "not found" for every student in the course, and the
+    # instructor would not find out until someone opened it.
+    response = browser.post("/api/lti/deeplink", json={"question_id": draft_id})
+    assert response.status_code == 404
+
+
+def test_an_ordinary_launch_cannot_answer_a_deep_linking_request(browser, platform_key, tool_key):
+    # The return URL lives in the session this tool signed, not in the request, so a normal
+    # launch has nothing to answer with and cannot be talked into signing one.
+    do_launch(browser, platform_key)
+    response = browser.post("/api/lti/deeplink", json={"question_id": None})
+    assert response.status_code == 409
+
+
+def test_a_deep_linked_activity_opens_its_question(browser, platform_key):
+    # The second half of the round trip: the custom parameter the response asked for comes
+    # back on every ordinary launch of the activity the platform created.
+    response = do_launch(browser, platform_key, **{c.CUSTOM: {"question_id": "7"}})
+    assert response.status_code == 303
+    assert response.headers["location"].endswith("/#/7")
+
+
+def test_a_launch_with_no_custom_parameter_opens_the_list(browser, platform_key):
+    response = do_launch(browser, platform_key)
+    assert response.status_code == 303
+    assert not response.headers["location"].rstrip("/").endswith("#")

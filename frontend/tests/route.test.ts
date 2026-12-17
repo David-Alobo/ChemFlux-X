@@ -61,3 +61,18 @@ describe('routeHash', () => {
     expect(routeHash({ name: 'author-edit', questionId: 7 })).toBe('#/author/7');
   });
 });
+
+describe('the deep linking picker route', () => {
+  it('is reached by #/deeplink', () => {
+    expect(parseRoute('#/deeplink')).toEqual({ name: 'deeplink' });
+  });
+
+  it('round-trips through routeHash', () => {
+    expect(parseRoute(routeHash({ name: 'deeplink' }))).toEqual({ name: 'deeplink' });
+  });
+
+  it('does not swallow a question whose id happens to start the same way', () => {
+    // '#/12' is a question, not the picker. Only the exact word routes here.
+    expect(parseRoute('#/deeplinks')).toEqual({ name: 'solve', questionId: null });
+  });
+});
