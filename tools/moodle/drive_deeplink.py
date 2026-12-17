@@ -132,8 +132,11 @@ def main() -> int:
     auth_url = initiation.headers.get("location", "")
     print(f"    tool redirects to: {auth_url.split('?')[0]}")
     if initiation.status_code not in (302, 303) or "auth.php" not in auth_url:
-        print(f"    FAILED: expected a redirect to Moodle's auth endpoint, got "
-              f"{initiation.status_code}", file=sys.stderr)
+        print(
+            f"    FAILED: expected a redirect to Moodle's auth endpoint, got "
+            f"{initiation.status_code}",
+            file=sys.stderr,
+        )
         print(f"    {initiation.text[:500]}", file=sys.stderr)
         return 1
 
