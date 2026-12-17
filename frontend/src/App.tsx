@@ -4,6 +4,7 @@ import type { Ketcher } from 'ketcher-core';
 
 import { api, type AttemptResult, type Me, type Question, type QuestionSummary } from './api';
 import { accessFor, mayAuthor, refusalFor } from './access';
+import { describeFailure, isDev, type Failure } from './failure';
 import { Feedback } from './components/Feedback';
 import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
@@ -66,7 +67,7 @@ function SolveView({ initialId }: { initialId: number | null }) {
   const [question, setQuestion] = useState<Question | null>(null);
   const [result, setResult] = useState<AttemptResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [failure, setFailure] = useState<Failure | null>(null);
   const ketcher = useRef<Ketcher | null>(null);
 
   useEffect(() => {
@@ -76,34 +77,42 @@ function SolveView({ initialId }: { initialId: number | null }) {
         setQuestions(qs);
         setSelectedId((current) => current ?? (qs.length ? qs[0].id : null));
       })
-      .catch((e: Error) => setError(
-          `Could not reach the API (${e.message}). Start it with: cd backend && uv run uvicorn app.main:app --reload --port 8000`,
-        ));
+      .catch((e: unknown) => setFailure(describeFailure(e, isDev())));
   }, []);
 
   useEffect(() => {
     if (selectedId == null) return;
     setQuestion(null);
     setResult(null);
-    api.getQuestion(selectedId).then(setQuestion).catch((e: Error) => setError(e.message));
+    api
+      .getQuestion(selectedId)
+      .then(setQuestion)
+      .catch((e: unknown) => setFailure(describeFailure(e, isDev())));
   }, [selectedId]);
 
   async function submit() {
     if (!question || !ketcher.current) return;
     setSubmitting(true);
-    setError(null);
+    setFailure(null);
     try {
       // Molfile keeps the drawing exactly as drawn; the API accepts SMILES or MOL blocks.
       const structure = await ketcher.current.getMolfile('v2000');
       setResult(await api.submitAttempt(question.id, structure));
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      setFailure(describeFailure(e, isDev()));
     } finally {
       setSubmitting(false);
     }
   }
 
   const simulated = question ? hasSimulated(question.spectra) : false;
+
+  // Without a session there is no list and no question, so the sidebar and the workspace
+  // would both be empty. An empty app beside an error banner reads as broken; it is not,
+  // and the sentence the API wrote says what to do instead.
+  if (failure?.kind === 'signed-out') {
+    return <p className="banner notice placeholder">{failure.message}</p>;
+  }
 
   return (
     <>
@@ -121,11 +130,13 @@ function SolveView({ initialId }: { initialId: number | null }) {
             </li>
           ))}
         </ul>
-        {questions.length === 0 && !error && <p className="muted">No problems yet. Run the seed script.</p>}
+        {questions.length === 0 && !failure && (
+          <p className="muted">No problems yet. Run the seed script.</p>
+        )}
       </aside>
 
       <main className="workspace">
-        {error && <div className="banner error">{error}</div>}
+        {failure && <div className="banner error">{failure.message}</div>}
         {question && (
           <>
             <section className="prompt">

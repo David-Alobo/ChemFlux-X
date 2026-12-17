@@ -120,8 +120,67 @@ export type SpectrumKind = (typeof SPECTRUM_KINDS)[number];
 export const SPECTRUM_EXTENSIONS = ['.jdx', '.dx', '.jcamp', '.jdf'];
 export const MAX_SPECTRUM_BYTES = 20 * 1024 * 1024;
 
+/**
+ * A request the API refused.
+ *
+ * The status is carried as a field because callers have to tell "not signed in" apart from
+ * "the server is broken", and they were doing it by reading the message, which is written
+ * for a developer. `message` keeps its old shape so a thrown error still reads usefully in
+ * a console or a test.
+ */
+export class ApiError extends Error {
+  /** The HTTP status the API answered with. */
+  readonly status: number;
+
+  /**
+   * The sentence the API wrote, ready to show someone.
+   *
+   * FastAPI puts it in a `detail` field; anything else is passed through as it arrived, and
+   * an empty body falls back to the status text so this is never blank.
+   */
+  readonly detail: string;
+
+  /**
+   * Build an error from a refused response.
+   *
+   * Args:
+   *   status: The HTTP status code.
+   *   statusText: The HTTP status text, used when the body says nothing.
+   *   body: The raw response body.
+   */
+  constructor(status: number, statusText: string, body: string) {
+    super(`${status} ${statusText}: ${body}`);
+    this.name = 'ApiError';
+    this.status = status;
+    this.detail = detailOf(body) || statusText;
+  }
+}
+
+/**
+ * Pull the human sentence out of a response body.
+ *
+ * Args:
+ *   body: The raw response body, which may or may not be JSON.
+ *
+ * Returns:
+ *   The `detail` string if the body is a FastAPI error, the trimmed body if it is some other
+ *   text, or an empty string if there is nothing to show.
+ */
+function detailOf(body: string): string {
+  try {
+    const parsed: unknown = JSON.parse(body);
+    if (parsed && typeof parsed === 'object' && 'detail' in parsed) {
+      const detail = (parsed as { detail: unknown }).detail;
+      if (typeof detail === 'string') return detail;
+    }
+  } catch {
+    // Not JSON. The body itself is the best we have.
+  }
+  return body.trim();
+}
+
 async function fail(res: Response): Promise<never> {
-  throw new Error(`${res.status} ${res.statusText}: ${await res.text()}`);
+  throw new ApiError(res.status, res.statusText, await res.text());
 }
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
