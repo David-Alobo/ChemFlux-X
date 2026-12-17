@@ -443,6 +443,12 @@ another host (see `frontend/.env.example`).
 }
 ```
 
+## Architecture
+
+[docs/architecture.md](docs/architecture.md) is the end-to-end picture: components and
+processes, the LTI identity model and its three flows, the grading path, the authoring and
+teaching workflows, the data model, trust boundaries and the known gaps.
+
 ## Roadmap
 
 | Phase | Scope |
