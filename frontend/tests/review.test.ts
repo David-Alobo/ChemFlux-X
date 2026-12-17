@@ -146,9 +146,9 @@ function question(over: Partial<QuestionReviewItem> = {}): QuestionReviewItem {
     author_name: 'Ada',
     formula: 'C4H8O2',
     accepted: ['CCOC(C)=O'],
-    validation_ok: true,
-    validation_errors: [],
-    validation_warnings: [],
+    payload: { formula: 'C4H8O2' },
+    validation_report: { ok: true, errors: [], warnings: [], computed: {} },
+    spectra: [],
     ...over,
   };
 }
@@ -170,25 +170,39 @@ describe('questionQueueSummary', () => {
 });
 
 describe('validationSummary', () => {
-  it('reports a passing key', () => {
-    const { tone, text } = validationSummary(question());
+  it('spends no words on a passing key', () => {
+    // A passing check is a non-event. It gets a chip; a paragraph about it would outrank
+    // the chemistry the reviewer is actually here to judge.
+    const { tone, label, text } = validationSummary(question());
     expect(tone).toBe('ok');
-    expect(text).toContain('pass');
+    expect(label).toBe('Key checks pass');
+    expect(text).toBe('');
   });
 
   it('shows warnings rather than claiming all is well', () => {
-    const { tone, text } = validationSummary(
-      question({ validation_warnings: ['No 1H count given'] }),
+    const { tone, label, text } = validationSummary(
+      question({
+        validation_report: { ok: true, errors: [], warnings: ['No 1H count given'], computed: {} },
+      }),
     );
     expect(tone).toBe('warn');
+    expect(label).toBe('Key has warnings');
     expect(text).toBe('No 1H count given');
   });
 
   it('shows errors, which publish should have made impossible', () => {
-    const { tone, text } = validationSummary(
-      question({ validation_ok: false, validation_errors: ['Formula disagrees', 'Bad SMILES'] }),
+    const { tone, label, text } = validationSummary(
+      question({
+        validation_report: {
+          ok: false,
+          errors: ['Formula disagrees', 'Bad SMILES'],
+          warnings: [],
+          computed: {},
+        },
+      }),
     );
     expect(tone).toBe('error');
+    expect(label).toBe('Key does not validate');
     expect(text).toContain('Formula disagrees');
     expect(text).toContain('Bad SMILES');
   });

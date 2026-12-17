@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.config import settings
 from app.deps import Principal, PrincipalDep, SessionDep, StaffDep, UserDep
 from app.grading import AnswerKey, ValidationReport, chem, grade, validate_answer_key
 from app.lti.ags import AgsError, post_score
@@ -30,6 +29,7 @@ from app.schemas import (
     QuestionOut,
     QuestionSummary,
     SpectrumOut,
+    spectrum_out,
 )
 from app.visibility import discoverable
 
@@ -55,18 +55,6 @@ def _can_view(q: Question, user) -> bool:
     return q.status == QuestionStatus.published or q.author_id == user.id
 
 
-def _spectrum_out(s: Spectrum) -> SpectrumOut:
-    return SpectrumOut(
-        id=s.id,
-        kind=s.kind,
-        filename=s.filename,
-        url=f"{settings.public_base_url}/api/spectra/{s.id}/file",
-        is_simulated=s.is_simulated,
-        source=s.source,
-        meta=s.meta or {},
-    )
-
-
 def _question_out(q: Question) -> dict:
     v = q.current_version
     return dict(
@@ -79,7 +67,7 @@ def _question_out(q: Question) -> dict:
         version_id=v.id,
         prompt_md=v.prompt_md,
         payload=v.payload,
-        spectra=[_spectrum_out(s) for s in v.spectra],
+        spectra=[spectrum_out(s) for s in v.spectra],
     )
 
 
@@ -277,7 +265,7 @@ async def upload_spectrum(
     )
     session.add(s)
     session.commit()
-    return _spectrum_out(s)
+    return spectrum_out(s)
 
 
 @router.get("/spectra/{spectrum_id}/file")

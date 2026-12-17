@@ -16,15 +16,18 @@ the mark here would leave the app and the gradebook disagreeing with nobody told
 response says so instead, and the instructor adjusts the mark in the VLE where it lives.
 """
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.deps import SessionDep, StaffDep
-from app.grading import AnswerKey, chem, validate_answer_key
+from app.grading import AnswerKey, ValidationReport, chem, validate_answer_key
 from app.models import Attempt, Question, QuestionStatus, QuestionVersion, User
 from app.publication import can_review
+from app.schemas import SpectrumOut, spectrum_out
 
 router = APIRouter(prefix="/api", tags=["review"])
 
@@ -243,18 +246,25 @@ def decide(attempt_id: int, body: ReviewDecision, session: SessionDep, user: Sta
 
 
 class QuestionReviewItem(BaseModel):
-    """A question whose author has published it to the shared bank, awaiting review."""
+    """A question whose author has published it to the shared bank, awaiting review.
+
+    Carries the spectra and the whole validation report, not a summary of them. The
+    reviewer is being asked whether the question is answerable from the data given, and
+    that question cannot be answered without the data: they cannot open the question
+    itself, because it is not published and the question endpoints refuse it to everyone
+    but its author.
+    """
 
     question_id: int
     title: str
     prompt_md: str
+    payload: dict[str, Any]
     version_no: int
     author_name: str
     formula: str
     accepted: list[str]
-    validation_ok: bool
-    validation_errors: list[str]
-    validation_warnings: list[str]
+    validation_report: ValidationReport
+    spectra: list[SpectrumOut]
 
 
 class QuestionReviewDecision(BaseModel):
@@ -299,20 +309,21 @@ def list_question_review_queue(session: SessionDep, user: StaffDep):
     for question in session.scalars(stmt):
         version = question.current_version
         key = AnswerKey.model_validate(version.answer_key)
-        report = version.validation_report or {}
         author = session.get(User, question.author_id)
         items.append(
             QuestionReviewItem(
                 question_id=question.id,
                 title=version.title,
                 prompt_md=version.prompt_md,
+                payload=version.payload or {},
                 version_no=version.version_no,
                 author_name=author.display_name if author else "Unknown",
                 formula=key.formula,
                 accepted=key.accepted,
-                validation_ok=bool(report.get("ok", False)),
-                validation_errors=list(report.get("errors", [])),
-                validation_warnings=list(report.get("warnings", [])),
+                validation_report=ValidationReport.model_validate(
+                    version.validation_report or {"ok": False, "errors": [], "warnings": []}
+                ),
+                spectra=[spectrum_out(s) for s in version.spectra],
             )
         )
     return items

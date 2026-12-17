@@ -141,9 +141,12 @@ export interface QuestionReviewItem {
   formula: string;
   /** The answer key's accepted structures, as SMILES. */
   accepted: string[];
-  validation_ok: boolean;
-  validation_errors: string[];
-  validation_warnings: string[];
+  /** The question's own payload: the formula and whatever else the type carries. */
+  payload: Record<string, unknown>;
+  /** The whole report, not a summary: the reviewer sees what the author saw. */
+  validation_report: ValidationReport;
+  /** The data the question rests on. A reviewer cannot open the question to find it. */
+  spectra: Spectrum[];
 }
 
 /** What a question decision did. See POST /api/review/questions/{id}. */

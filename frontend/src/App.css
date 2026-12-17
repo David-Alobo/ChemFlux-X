@@ -155,7 +155,7 @@
 /* The shell is a two-column grid for the solve view; the author screens use the full width. */
 /* The app grid is `240px 1fr`; a screen that does not claim both columns is laid into
    the 240px one, which squeezed the review queue to a third of the page. */
-.author-list, .editor, .review-queue { grid-column: 1 / -1; overflow-y: auto; padding: 20px 24px; }
+.author-list, .editor { grid-column: 1 / -1; overflow-y: auto; padding: 20px 24px; }
 
 .editor-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
 .editor-head h1 { font-size: 22px; margin: 0; }
@@ -249,107 +249,426 @@ a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
   align-self: start;
 }
 
-/* --- review queue ------------------------------------------------------------------ */
+/* --- the review screen ----------------------------------------------------------------
+   A list of what is waiting beside one sheet for the thing being judged. Reviewing a
+   question means reading the whole prompt against the whole key, which a card in a board
+   cannot show; and a board of three cards on a 1440px screen is mostly empty window.
+
+   Built to the conventions current design systems share: a 4px spacing scale, 6-12px
+   radii, depth as a 1px ring plus a soft lift rather than hard borders, and type big
+   enough to read. Chrome is kept to a minimum - the sheet's edge does the work that a
+   dozen hairline rules used to. */
+
+.review {
+  grid-column: 1 / -1;
+  display: grid;
+  grid-template-columns: 264px minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
+  min-height: 0;
+  overflow: hidden;
+  background: var(--bg);
+}
+.review-top {
+  grid-column: 1 / -1;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s4) var(--s5) var(--s2);
+}
+.review-top h1 {
+  font-size: 20px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+.page-sub {
+  margin: 2px 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.review-top a {
+  color: var(--muted);
+  font-size: 14px;
+  text-decoration: none;
+}
+.review-top a:hover {
+  color: var(--accent);
+}
 .head-actions {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: var(--s4);
 }
-.review-group {
-  margin-bottom: 28px;
+
+/* --- the list ------------------------------------------------------------------------- */
+.review-list {
+  overflow-y: auto;
+  padding: 0 var(--s2) var(--s4) var(--s4);
 }
-.review-group h2 {
-  font-size: 15px;
-  margin: 0 0 10px;
-}
-.review-item {
-  display: grid;
-  /* Fixed first column so the structures line up down the page and can be compared at a
-     glance; that is the whole reason for drawing them. */
-  grid-template-columns: 320px 1fr;
-  gap: 16px;
-  align-items: start;
-  padding: 12px;
-  border: 1px solid var(--line, #d8dde2);
-  border-radius: 6px;
-  margin-bottom: 12px;
-}
-.review-structure {
-  width: 320px;
-  height: 220px;
-  background: #fff;
-  border: 1px solid var(--line, #d8dde2);
-  border-radius: 4px;
-}
-.review-detail code {
-  word-break: break-all;
-}
-.review-actions {
+.review-list h2 {
   display: flex;
-  gap: 8px;
-  margin: 10px 0 6px;
+  align-items: center;
+  gap: var(--s2);
+  margin: var(--s4) var(--s2) var(--s2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
 }
-.small {
+.review-list section:first-child h2 {
+  margin-top: var(--s1);
+}
+.review-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.review-list li + li {
+  margin-top: 2px;
+}
+.review-list button {
+  display: block;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 0;
+  border-radius: var(--r-md);
+  background: none;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.review-list button:hover {
+  background: rgba(16, 24, 40, 0.04);
+}
+/* The selected row lifts off the page the same way the sheet does, which ties the two
+   halves of the screen together without drawing a line between them. */
+.review-list button.active {
+  background: var(--surface);
+  box-shadow: var(--lift);
+}
+.review-list button.active .row-title {
+  color: var(--accent-ink);
+}
+.row-title {
+  display: block;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.row-detail {
+  display: block;
+  margin-top: 2px;
+  font-size: 13px;
+  color: var(--muted);
+}
+.count {
+  min-width: 20px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-ink);
   font-size: 12px;
-}
-/* --- questions awaiting a second pair of eyes ----------------------------------------- */
-.question-review {
-  margin-bottom: 32px;
-  padding-bottom: 8px;
-  border-bottom: 1px solid var(--border);
-}
-.question-review h2,
-.attempt-review h2 {
-  font-size: 17px;
-  margin: 0 0 4px;
-}
-.review-question {
-  padding: 14px;
-  border: 1px solid var(--line, #d8dde2);
-  border-radius: 6px;
-  margin-bottom: 16px;
-}
-.review-question h3 {
-  font-size: 15px;
-  margin: 0;
-}
-.review-question header p {
-  margin: 2px 0 12px;
-}
-.review-question-body {
-  display: grid;
-  /* The prompt is what a student would read and the key is the answer to it, so they sit
-     side by side: a reviewer is judging one against the other, not reading them in turn. */
-  grid-template-columns: 1fr auto;
-  gap: 20px;
-  align-items: start;
-}
-.review-prompt :first-child { margin-top: 0; }
-.review-answers {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 12px;
-}
-.review-answers figure {
-  margin: 0;
+  font-weight: 600;
+  line-height: 19px;
   text-align: center;
 }
-.review-answers img {
+.queue-empty {
+  margin: var(--s2);
+  color: var(--muted);
+  font-size: 14px;
+  line-height: 1.55;
+}
+
+/* --- the sheet ------------------------------------------------------------------------ */
+.review-detail {
+  overflow-y: auto;
+  padding: 0 var(--s5) var(--s4) var(--s2);
+}
+/* The sheet is exactly as tall as what is in it. Stretching it to the foot of the window
+   does not fill the screen, it just moves the empty space inside the card, where it looks
+   like something is missing rather than like a margin. */
+.detail {
+  padding: var(--s5) var(--s6);
+  background: var(--surface);
+  border-radius: var(--r-lg);
+  box-shadow: var(--lift);
+}
+.detail[aria-busy='true'] {
+  opacity: 0.55;
+}
+.detail-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--s4);
+}
+.detail-head h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  margin: 0;
+  line-height: 1.25;
+}
+.detail-meta {
+  margin: var(--s1) 0 0;
+  color: var(--muted);
+  font-size: 14px;
+}
+.detail-meta a {
+  color: var(--accent);
+}
+.detail-empty {
+  color: var(--muted);
+  font-size: 15px;
+}
+/* Only shown on a phone, where the list and the sheet cannot share the screen. */
+.back {
+  display: none;
+}
+
+/* Spacing separates the blocks; there are no rules between them. */
+.cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: var(--s6);
+  margin-top: var(--s5);
+  /* Blocks start at the top of the row rather than stretching to the tallest of them. */
+  align-items: start;
+}
+/* The question sheet's row: what is asked, what counts as right, what was checked. The
+   last two tracks are set by their content — a 240px depiction and a five-column table —
+   so the prompt takes whatever is left. */
+.cols-3 {
+  grid-template-columns: minmax(0, 1fr) 240px 300px;
+}
+/* The spectra get the whole sheet; NMRium splits its own width between the plot and its
+   panels, so anything narrower spends most of the room on the panels. */
+.spectra-block {
+  margin-top: var(--s6);
+}
+/* Shorter than the viewer gets on the question page, so that the sheet ends — decision
+   included — within a laptop screen. A sticky bar was the other way to do this, and it
+   floated over the spectrum it was asking about. */
+.detail .spectra-viewer {
+  height: 400px;
+}
+/* In the editor the report is the only thing in its column and can stick; in the row it is
+   one block of three, and sticking would lift it off the key it belongs with. */
+.detail .validation {
+  position: static;
+}
+.detail .computed-accepted .smiles {
+  word-break: break-all;
+}
+.block h3 {
+  margin: 0 0 var(--s2);
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+.block-aside {
+  font-weight: 400;
+  opacity: 0.85;
+}
+.prose {
+  margin: 0;
+  /* Capped at a readable measure: across the full sheet a line ran to ~95 characters. */
+  max-width: 66ch;
+  font-size: 15px;
+  line-height: 1.6;
+}
+.prose :first-child { margin-top: 0; }
+.prose :last-child { margin-bottom: 0; }
+
+.structures {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s4);
+}
+.structures figure {
+  margin: 0;
+}
+.structures img {
+  display: block;
   width: 240px;
   height: 180px;
   background: #fff;
-  border: 1px solid var(--line, #d8dde2);
-  border-radius: 4px;
+  border-radius: var(--r-md);
+  box-shadow: var(--ring);
 }
-.review-answers figcaption {
-  font-size: 12px;
-  word-break: break-all;
+.structures figcaption {
+  margin-top: var(--s2);
   max-width: 240px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+  color: var(--muted);
+  word-break: break-all;
 }
-.review-question textarea {
+
+/* The facts sit in a tinted strip rather than loose on the sheet, so the key reads as one
+   thing: a picture and the numbers that describe it. */
+.facts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s6);
+  margin: var(--s4) 0 0;
+  padding: var(--s2) var(--s3);
+  border-radius: var(--r-md);
+  background: var(--bg);
+}
+.facts dt {
+  font-size: 12px;
+  color: var(--muted);
+}
+.facts dd {
+  margin: 1px 0 0;
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.detail-foot {
+  margin-top: var(--s5);
+  padding-top: var(--s4);
+  border-top: 1px solid var(--border);
+}
+.detail-foot label {
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: var(--s2);
+}
+.detail-foot textarea {
   display: block;
   width: 100%;
-  margin-top: 4px;
+  padding: 10px var(--s3);
+  border: 0;
+  border-radius: var(--r-md);
+  box-shadow: var(--ring);
+  font: inherit;
+  font-size: 15px;
+  resize: vertical;
+}
+.detail-foot textarea:focus {
+  outline: 0;
+  box-shadow: 0 0 0 2px var(--accent);
+}
+/* Caveat left, buttons right, on one line: stacked, three lines of small print read as
+   more important than the decision they qualify. */
+.foot-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s6);
+  margin-top: var(--s3);
+}
+.actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.fineprint {
+  margin: 0;
+  max-width: 52ch;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+/* --- buttons -------------------------------------------------------------------------- */
+.btn {
+  border: 0;
+  border-radius: var(--r-sm);
+  box-shadow: var(--ring);
+  background: var(--surface);
+  padding: 9px var(--s4);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 500;
+  color: var(--text);
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 120ms ease, box-shadow 120ms ease;
+}
+.btn:hover:not(:disabled) {
+  background: var(--hover);
+  box-shadow: var(--lift);
+}
+/* One primary per sheet: the decision that changes something for everybody else. */
+.btn-primary {
+  background: var(--accent);
+  color: #fff;
+  font-weight: 600;
+  box-shadow: none;
+}
+.btn-primary:hover:not(:disabled) {
+  background: var(--accent-ink);
+  box-shadow: var(--lift-md);
+}
+.btn-quiet {
+  background: transparent;
+  box-shadow: none;
+  color: var(--muted);
+}
+.btn-quiet:hover:not(:disabled) {
+  background: rgba(16, 24, 40, 0.04);
+  box-shadow: none;
+}
+.btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.link {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 14px;
+  color: var(--accent);
+  cursor: pointer;
+}
+.btn:focus-visible,
+.link:focus-visible,
+.review-list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+/* --- status chip ---------------------------------------------------------------------- */
+.chip {
+  flex: 0 0 auto;
+  padding: var(--s1) 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.chip-ok { background: #e7f6ec; color: #11633c; }
+.chip-warn { background: #fdf1e7; color: #7a4a00; }
+.chip-error { background: #fde8e8; color: #9b1c1c; }
+.chip-neutral { background: var(--bg); color: var(--muted); box-shadow: var(--ring); }
+
+.detail .banner {
+  margin: var(--s4) 0 0;
+}
+
+/* --- loading placeholder --------------------------------------------------------------- */
+.skel {
+  background: rgba(16, 24, 40, 0.06);
+  border-radius: var(--r-md);
+  animation: pulse 1.4s ease-in-out infinite;
+}
+.skel-row { height: 44px; margin: 2px var(--s2); }
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.5; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .skel { animation: none; }
+  .btn { transition: none; }
+}
+
+.small {
+  font-size: 12px;
 }
 
 /* --- phones ---------------------------------------------------------------------------
@@ -451,37 +770,89 @@ a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
     min-height: 40px;
   }
 
-  .review-item {
+  /* No room for a list beside a pane, so they take turns: the queue, then the thing you
+     picked, with a way back. */
+  .review {
     grid-template-columns: 1fr;
+    grid-template-rows: auto minmax(0, 1fr);
+    overflow: visible;
   }
-  .review-structure {
-    width: 100%;
-    height: auto;
+  .review-top {
+    padding: 14px 14px 10px;
+  }
+  .review-list {
+    padding: var(--s1) var(--s3) var(--s4);
+  }
+  .review-detail {
+    padding: 0 var(--s3) var(--s4);
+  }
+  .detail {
+    padding: var(--s4);
+  }
+  .cols,
+  .cols-3 {
+    grid-template-columns: 1fr;
+    gap: var(--s5);
+  }
+  /* A full-height NMRium on a phone leaves no room for anything else on the screen. */
+  .detail .spectra-viewer {
+    height: 320px;
+    margin-top: var(--s4);
+  }
+  .facts {
+    gap: var(--s5);
+  }
+  .review .review-detail { display: none; }
+  .review.show-detail .review-list { display: none; }
+  .review.show-detail .review-detail { display: block; }
+  .back {
+    display: inline-block;
+    margin-bottom: 12px;
   }
 
-  .review-question {
-    padding: 12px 10px;
-  }
-  .review-question-body {
-    grid-template-columns: 1fr;
-  }
-  .review-answers img {
+  .structures img,
+  .structures figcaption {
     width: 100%;
-    height: auto;
-  }
-  .review-answers figure,
-  .review-answers figcaption {
     max-width: 100%;
-    width: 100%;
   }
-  /* Full-width stacked buttons: a decision that publishes to a shared bank should not be
-     taken with a thumb aimed at a 150px target beside its opposite. */
-  .review-actions {
+  .structures img {
+    height: auto;
+    aspect-ratio: 13 / 10;
+  }
+  .detail-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .detail-head h2 {
+    font-size: 18px;
+  }
+  .foot-row {
     flex-direction: column;
     align-items: stretch;
+    gap: 12px;
   }
-  .review-actions button {
+  /* Full-width stacked buttons, primary on top: a decision that publishes to a shared bank
+     should not be taken with a thumb aimed at a 100px target beside its opposite. */
+  .actions {
+    flex-direction: column-reverse;
+    align-items: stretch;
+  }
+  .actions .btn {
     width: 100%;
-    min-height: 40px;
+    min-height: 44px;
+  }
+  .fineprint {
+    max-width: none;
+  }
+}
+
+/* Between a phone and a wide screen there is room for two tracks but not three, so the
+   report drops under the prompt rather than squeezing the table to nothing. */
+@media (min-width: 721px) and (max-width: 1320px) {
+  .cols-3 {
+    grid-template-columns: minmax(0, 1fr) 240px;
+  }
+  .cols-3 .validation {
+    grid-column: 1 / -1;
   }
 }

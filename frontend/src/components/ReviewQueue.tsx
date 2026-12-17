@@ -1,159 +1,209 @@
-import { useEffect, useState } from 'react';
+import { type KeyboardEvent, useEffect, useMemo, useState } from 'react';
 
-import { api, type ReviewItem } from '../api';
-import { QuestionReview } from './QuestionReview';
+import { api, type QuestionReviewItem, type ReviewItem } from '../api';
+import { QuestionDetail } from './QuestionReview';
+import { AttemptDetail } from './AttemptDetail';
 import { routeHash } from '../route';
-import { decisionState, depictUrl, groupByQuestion, queueSummary, scoreLabel } from '../review';
+import {
+  buildTaskList,
+  flattenTasks,
+  nextSelection,
+  reviewTotal,
+  taskLabel,
+  type ReviewTask,
+} from '../review';
 
 /**
  * Everything waiting on this instructor's judgement, in one place.
  *
- * Two queues, because both are a second pair of eyes on somebody else's chemistry: other
- * instructors' questions on their way into the shared bank, and structures students drew
- * on this instructor's own questions.
+ * A list of what is waiting beside one pane for the thing being judged. Both queues belong
+ * on one screen because both are the same job — a second pair of eyes on somebody else's
+ * chemistry — and both need the same thing from the reviewer: the whole question in front
+ * of them, not a summary of it. A card board could not give them that, and three cards on
+ * a wide screen is mostly empty window.
  */
 export function ReviewQueue() {
+  const [questions, setQuestions] = useState<QuestionReviewItem[] | null>(null);
+  const [attempts, setAttempts] = useState<ReviewItem[] | null>(null);
+  const [selected, setSelected] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [outcome, setOutcome] = useState<string | null>(null);
+  // Phones have room for the list or the detail, not both.
+  const [showList, setShowList] = useState(true);
+
+  const sections = useMemo(() => buildTaskList(questions, attempts), [questions, attempts]);
+  const tasks = useMemo(() => flattenTasks(sections), [sections]);
+  const current = tasks.find((t) => t.id === selected) ?? null;
+  const loading = questions === null || attempts === null;
+
+  useEffect(() => {
+    Promise.all([api.listQuestionReview(), api.listReview()])
+      .then(([q, a]) => {
+        setQuestions(q);
+        setAttempts(a);
+        setSelected(nextSelection(buildTaskList(q, a), null));
+      })
+      .catch((e: Error) => setError(e.message));
+  }, []);
+
+  /** Re-read both queues after a decision and keep the reviewer on a task. */
+  async function refresh(message: string) {
+    const wasAt = Math.max(
+      0,
+      tasks.findIndex((t) => t.id === selected),
+    );
+    const [q, a] = await Promise.all([api.listQuestionReview(), api.listReview()]);
+    setQuestions(q);
+    setAttempts(a);
+    setSelected(nextSelection(buildTaskList(q, a), null, wasAt));
+    setOutcome(message);
+  }
+
+  async function decideQuestion(questionId: number, approve: boolean, note: string) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.decideQuestionReview(questionId, approve, note);
+      await refresh(result.message);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function decideAttempt(attemptId: number, accept: boolean) {
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.decideReview(attemptId, accept);
+      // Re-read rather than splicing the decided item out: accepting writes a new version,
+      // which can settle other waiting attempts for the same structure at the same time.
+      await refresh(result.message);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function choose(id: string) {
+    setSelected(id);
+    setShowList(false);
+  }
+
+  /** Up and down move through the queue, the way any list of things to work through does. */
+  function onListKey(e: KeyboardEvent) {
+    if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp') return;
+    e.preventDefault();
+    const at = tasks.findIndex((t) => t.id === selected);
+    const to = Math.min(tasks.length - 1, Math.max(0, at + (e.key === 'ArrowDown' ? 1 : -1)));
+    if (tasks[to]) setSelected(tasks[to].id);
+  }
+
   return (
-    <div className="review-queue">
-      <header className="editor-head">
-        <h1>Review</h1>
-        <a className="button" href={routeHash({ name: 'author-list' })}>
-          My questions
-        </a>
+    <div className={`review${showList ? '' : ' show-detail'}`}>
+      <header className="review-top">
+        <div>
+          <h1>Review</h1>
+          <p className="page-sub">
+            {error && !loading ? error : reviewTotal(questions?.length ?? null, attempts?.length ?? null)}
+          </p>
+        </div>
+        <a href={routeHash({ name: 'author-list' })}>My questions</a>
       </header>
 
-      <QuestionReview />
-      <AttemptQueue />
+      <nav className="review-list" aria-label="Waiting for review" onKeyDown={onListKey}>
+        {loading && !error && <ListSkeleton />}
+        {!loading && tasks.length === 0 && (
+          <p className="queue-empty">
+            Nothing is waiting. Questions another instructor publishes to the shared bank
+            arrive here, and so do structures a student drew that fit the data without being
+            an accepted answer.
+          </p>
+        )}
+        {sections.map((section) => (
+          <section key={section.key}>
+            <h2>
+              {section.title} <span className="count">{section.tasks.length}</span>
+            </h2>
+            <ul>
+              {section.tasks.map((task) => (
+                <TaskRow
+                  key={task.id}
+                  task={task}
+                  active={task.id === selected}
+                  onChoose={choose}
+                />
+              ))}
+            </ul>
+          </section>
+        ))}
+      </nav>
+
+      <main className="review-detail">
+        {/* Announced, not only drawn: a decision replaces whatever was open here, so
+            without this a screen-reader user is told nothing about what happened. */}
+        <div role="status" aria-live="polite">
+          {outcome && <p className="banner notice">{outcome}</p>}
+        </div>
+        {error && <p className="banner error">{error}</p>}
+
+        <button type="button" className="link back" onClick={() => setShowList(true)}>
+          ← Back to the queue
+        </button>
+
+        {loading && !error && <p className="muted">Loading…</p>}
+        {!loading && current === null && tasks.length > 0 && (
+          <p className="muted">Pick something from the list.</p>
+        )}
+        {!loading && tasks.length === 0 && (
+          <p className="detail-empty">You are up to date.</p>
+        )}
+        {current?.kind === 'question' && (
+          <QuestionDetail item={current.item} busy={busy} onDecide={decideQuestion} />
+        )}
+        {current?.kind === 'attempt' && (
+          <AttemptDetail item={current.item} busy={busy} onDecide={decideAttempt} />
+        )}
+      </main>
     </div>
   );
 }
 
-/**
- * Structures students drew that fit the data but were not the expected answer.
- *
- * Grading tells the student their structure "has been sent to your instructor for review".
- * This is where it arrives. Accepting one adds it to the question's accepted answers as a
- * new version, so the next student drawing it gets full marks.
- */
-function AttemptQueue() {
-  const [items, setItems] = useState<ReviewItem[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState<number | null>(null);
-  const [outcome, setOutcome] = useState<string | null>(null);
-
-  useEffect(() => {
-    api
-      .listReview()
-      .then(setItems)
-      .catch((e: Error) => setError(e.message));
-  }, []);
-
-  async function decide(attemptId: number, accept: boolean) {
-    setBusy(attemptId);
-    setError(null);
-    try {
-      const result = await api.decideReview(attemptId, accept);
-      setOutcome(result.message);
-      // Re-read rather than splicing the decided item out: accepting writes a new version,
-      // which can settle other waiting attempts for the same structure at the same time.
-      setItems(await api.listReview());
-    } catch (e) {
-      setError((e as Error).message);
-    } finally {
-      setBusy(null);
-    }
-  }
-
-  if (error && items === null) return <div className="banner error">{error}</div>;
-  if (items === null) return <p className="muted">Loading the queue…</p>;
-
+function TaskRow({
+  task,
+  active,
+  onChoose,
+}: {
+  task: ReviewTask;
+  active: boolean;
+  onChoose: (id: string) => void;
+}) {
+  const { title, detail } = taskLabel(task);
   return (
-    <section className="attempt-review">
-      <h2>Structures students drew on your questions</h2>
-      <p className="muted">{queueSummary(items)}</p>
-      {outcome && <div className="banner notice">{outcome}</div>}
-      {error && <div className="banner error">{error}</div>}
-
-      {items.length === 0 ? (
-        <p className="muted">
-          When a student draws a structure that fits the data but is not an accepted answer,
-          it appears here for you to accept or reject.
-        </p>
-      ) : (
-        groupByQuestion(items).map((group) => (
-          <section key={group.questionId} className="review-group">
-            <h2>
-              <a href={routeHash({ name: 'author-edit', questionId: group.questionId })}>
-                {group.title}
-              </a>
-            </h2>
-            {group.items.map((item) => (
-              <Item
-                key={item.attempt_id}
-                item={item}
-                busy={busy === item.attempt_id}
-                onDecide={decide}
-              />
-            ))}
-          </section>
-        ))
-      )}
-    </section>
+    <li>
+      <button
+        type="button"
+        className={active ? 'active' : ''}
+        aria-current={active ? 'true' : undefined}
+        onClick={() => onChoose(task.id)}
+      >
+        <span className="row-title">{title}</span>
+        <span className="row-detail">{detail}</span>
+      </button>
+    </li>
   );
 }
 
-function Item({
-  item,
-  busy,
-  onDecide,
-}: {
-  item: ReviewItem;
-  busy: boolean;
-  onDecide: (attemptId: number, accept: boolean) => void;
-}) {
-  const structure = item.canonical_smiles ?? item.submitted_smiles;
-  const { decidable, note } = decisionState(item);
-
+/** Placeholder rows, so the list does not jump when the queues arrive. */
+function ListSkeleton() {
   return (
-    <div className="review-item">
-      {/* Drawn by the backend: an instructor cannot judge CCC(=O)OC at a glance. */}
-      <img className="review-structure" src={depictUrl(structure)} alt={structure} />
-
-      <div className="review-detail">
-        <code>{structure}</code>
-        <p className="muted">
-          v{item.version_no} · {scoreLabel(item.score)} ·{' '}
-          {new Date(item.submitted_at).toLocaleDateString()}
-        </p>
-        {note && <p className="muted">{note}</p>}
-
-        <div className="review-actions">
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => onDecide(item.attempt_id, true)}
-            title={
-              decidable
-                ? 'Add this structure to the accepted answers, as a new version'
-                : 'Clear this from the queue'
-            }
-          >
-            {decidable ? 'Accept as an answer' : 'Clear'}
-          </button>
-          {decidable && (
-            <button type="button" disabled={busy} onClick={() => onDecide(item.attempt_id, false)}>
-              Reject
-            </button>
-          )}
-        </div>
-
-        {decidable && (
-          <p className="muted small">
-            Accepting changes the question from now on. It does not change this student's mark,
-            which has already gone to the gradebook — adjust that in your VLE.
-          </p>
-        )}
-      </div>
+    <div aria-hidden="true">
+      <div className="skel skel-row" />
+      <div className="skel skel-row" />
+      <div className="skel skel-row" />
     </div>
   );
 }

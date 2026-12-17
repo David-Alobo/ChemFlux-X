@@ -101,15 +101,35 @@ class TestTheQueue:
         as_user("Sam", Role.student)
         assert client.get("/api/review/questions").status_code == 403
 
-    def test_the_reviewer_is_shown_the_validation_result(self, client, as_user):
-        """The deterministic checks RDKit already ran, so a reviewer is not re-deriving
-        what the machine knows."""
+    def test_the_reviewer_is_shown_the_whole_validation_report(self, client, as_user):
+        """The deterministic checks RDKit already ran, in full, so a reviewer is not
+        re-deriving by hand what the machine already knows."""
         qid = _make(client, "public")
         client.post(f"/api/questions/{qid}/publish")
         as_user("Reviewer")
+        report = client.get("/api/review/questions").json()[0]["validation_report"]
+        assert report["ok"] is True
+        assert report["errors"] == []
+        # The computed figures the author sees in the editor, not just a pass/fail.
+        assert report["computed"]["dbe"] == 1
+        assert report["computed"]["accepted"][0]["formula"] == "C4H8O2"
+
+    def test_the_reviewer_is_given_the_data_the_question_rests_on(self, client, as_user):
+        """A reviewer is asked whether the question is answerable from the data given, and
+        cannot open the question itself to find out: it is not published."""
+        qid = _make(client, "public")
+        up = client.post(
+            f"/api/questions/{qid}/spectra",
+            files={"file": ("ester_1h.jdx", b"##TITLE=ester\n##JCAMP-DX=4.24\n##END=\n")},
+            data={"kind": "1H"},
+        )
+        assert up.status_code == 201, up.text
+        client.post(f"/api/questions/{qid}/publish")
+        as_user("Reviewer")
         item = client.get("/api/review/questions").json()[0]
-        assert item["validation_ok"] is True
-        assert item["validation_errors"] == []
+        assert [s["kind"] for s in item["spectra"]] == ["1H"]
+        assert item["spectra"][0]["url"].endswith("/file")
+        assert item["payload"] == {"formula": "C4H8O2"}
 
 
 class TestDeciding:
