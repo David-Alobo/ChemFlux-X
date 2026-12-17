@@ -30,10 +30,11 @@ services:
       CHEMFLUX_STORAGE_DIR: /data/storage
       CHEMFLUX_CORS_ORIGINS: ${CHEMFLUX_CORS_ORIGINS:-["http://localhost:5173"]}
       # Identity. With dev_login on, every request is one dev instructor: fine on a laptop,
-      # never for anything students can reach. Turning it off requires a session secret,
-      # and the API refuses to start without one.
-      CHEMFLUX_DEV_LOGIN: ${CHEMFLUX_DEV_LOGIN:-true}
-      CHEMFLUX_SESSION_SECRET: ${CHEMFLUX_SESSION_SECRET:-dev-only-not-a-secret-change-this-before-deploying}
+      # never for anything students can reach. .env.example turns it on for a local stack;
+      # the fallback here is off, so a .env that does not mention it gets the safe setting.
+      # With it off the API refuses to start until a session secret is set.
+      CHEMFLUX_DEV_LOGIN: ${CHEMFLUX_DEV_LOGIN:-false}
+      CHEMFLUX_SESSION_SECRET: ${CHEMFLUX_SESSION_SECRET:-}
       CHEMFLUX_TOOL_BASE_URL: ${CHEMFLUX_TOOL_BASE_URL:-http://localhost:5173}
     volumes:
       - spectra:/data/storage

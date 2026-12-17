@@ -1,12 +1,14 @@
 """Who gets in without a launch, and what a student may not reach (app.deps)."""
 
+import logging
+
 import pytest
 from fastapi.testclient import TestClient
 
-from app.config import settings
+from app.config import Settings, settings
 from app.db import SessionLocal
 from app.lti.session import SessionClaims, issue
-from app.main import app
+from app.main import app, check_identity_settings
 from app.models import Role, User
 
 
@@ -49,11 +51,20 @@ def make_user(name: str) -> int:
 
 
 class TestDevLogin:
-    """The Phase 0 placeholder, now something that can be switched off."""
+    """The Phase 0 placeholder, now off unless someone asks for it."""
 
-    def test_on_by_default_every_caller_is_the_dev_instructor(self, anonymous):
-        assert anonymous.get("/api/questions").status_code == 200
-        assert anonymous.get("/api/questions/1/author").status_code in (403, 404)
+    def test_the_shipped_default_is_off(self):
+        """An insecure mode is opt-in.
+
+        Read the field's default rather than a live Settings, which would only tell us what
+        this process was started with. Flipping this back turns every deployment that
+        forgot the variable into an open answer-key server, which is how it used to be.
+        """
+        assert Settings.model_fields["dev_login"].default is False
+
+    def test_no_signing_key_is_committed(self):
+        """A key in a public repository is a key everyone has, so there is no default."""
+        assert Settings.model_fields["session_secret"].default is None
 
     def test_off_an_unauthenticated_request_is_refused(self, anonymous, monkeypatch):
         monkeypatch.setattr(settings, "dev_login", False)
@@ -66,6 +77,27 @@ class TestDevLogin:
         monkeypatch.setattr(settings, "dev_login", False)
         sign_in(anonymous, user_id, Role.instructor)
         assert anonymous.get("/api/questions").status_code == 200
+
+    def test_on_every_caller_is_the_dev_instructor(self, anonymous, monkeypatch):
+        monkeypatch.setattr(settings, "dev_login", True)
+        assert anonymous.get("/api/questions").status_code == 200
+        assert anonymous.get("/api/questions/1/author").status_code in (403, 404)
+
+
+class TestStartupGuard:
+    """What app.main refuses to serve (app.main.check_identity_settings)."""
+
+    def test_sessions_only_and_a_per_process_key_is_refused(self):
+        with pytest.raises(RuntimeError, match="CHEMFLUX_SESSION_SECRET"):
+            check_identity_settings(dev_login=False, secret_configured=False)
+
+    def test_sessions_only_with_a_configured_key_is_allowed(self):
+        check_identity_settings(dev_login=False, secret_configured=True)
+
+    def test_dev_login_warns_rather_than_refusing(self, caplog):
+        with caplog.at_level(logging.WARNING, logger="app"):
+            check_identity_settings(dev_login=True, secret_configured=False)
+        assert "CHEMFLUX_DEV_LOGIN is on" in caplog.text
 
 
 class TestStaffOnlyRoutes:
@@ -107,7 +139,8 @@ def test_a_session_naming_a_deleted_user_is_signed_out(anonymous):
 class TestWhoAmI:
     """/api/me is how the frontend decides whether to offer the authoring screens."""
 
-    def test_the_dev_fallback_says_so(self, anonymous):
+    def test_the_dev_fallback_says_so(self, anonymous, monkeypatch):
+        monkeypatch.setattr(settings, "dev_login", True)
         body = anonymous.get("/api/me").json()
         assert body["is_staff"] is True
         assert body["launched"] is False

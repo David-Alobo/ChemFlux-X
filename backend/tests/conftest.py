@@ -8,6 +8,10 @@ import pytest
 _tmp = Path(tempfile.mkdtemp(prefix="chemflux-test-"))
 os.environ["CHEMFLUX_DATABASE_URL"] = f"sqlite:///{_tmp / 'test.db'}"
 os.environ["CHEMFLUX_STORAGE_DIR"] = str(_tmp / "storage")
+# The suite runs on the shipped defaults, which means dev_login off, and app.main refuses to
+# start in that state without a signing key. Supplying one here is what a real deployment
+# does; it is not a secret, because nothing it signs outlives the process.
+os.environ.setdefault("CHEMFLUX_SESSION_SECRET", "tests-only-" + "x" * 32)
 
 from fastapi.testclient import TestClient  # noqa: E402
 
@@ -40,7 +44,15 @@ def db(tmp_path, monkeypatch):
 
 
 @pytest.fixture()
-def client(db):
+def client(db, as_user):
+    """A client acting as an instructor.
+
+    The API tests are about what the API does, not about who may reach it: test_auth.py
+    owns that question. This establishes identity with the same override `as_user` uses,
+    rather than leaning on dev_login, so these tests say nothing about what the shipped
+    default of dev_login happens to be.
+    """
+    as_user("Test Instructor")
     return TestClient(app)
 
 

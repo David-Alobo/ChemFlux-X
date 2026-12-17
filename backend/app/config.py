@@ -1,3 +1,4 @@
+import secrets
 from pathlib import Path
 
 from pydantic_settings import BaseSettings, SettingsConfigDict
@@ -22,18 +23,19 @@ class Settings(BaseSettings):
 
     # --- identity -------------------------------------------------------------------------
     #
-    # Signs the session cookie an LTI launch sets. The default is fine for a laptop and
-    # useless anywhere else: anyone holding it can mint a session as any user, so a real
-    # deployment MUST set CHEMFLUX_SESSION_SECRET. app.main refuses to start without one
-    # when dev_login is off.
-    session_secret: str = "dev-only-not-a-secret-change-this-before-deploying"
+    # Signs the session cookie an LTI launch sets. There is deliberately no default: a
+    # signing key written into a public repository is a key everyone has, and a default that
+    # works is a default nobody replaces. Left unset, one is generated for this process
+    # (below), which is right for a laptop and wrong for anything else.
+    session_secret: str | None = None
     session_cookie: str = "chemflux_session"
     session_max_age_s: int = 60 * 60 * 12
 
-    # Phase 0 behaviour: with no session, every request acts as one dev instructor. This is
-    # what makes the app usable with no Moodle attached, and what makes it unsafe to expose.
-    # Turn it off (CHEMFLUX_DEV_LOGIN=false) and an unauthenticated request gets 401.
-    dev_login: bool = True
+    # With no session, every request acts as one dev instructor. That is what lets the app
+    # run with no VLE attached, and what makes every answer key readable by anyone who can
+    # reach it. An insecure mode is opt-in, so it is off here: local development turns it on
+    # through .env (see .env.example), and the published image does not.
+    dev_login: bool = False
 
     # Where this tool is reachable, used to build the LTI redirect_uri. Must match what is
     # registered with the platform exactly, scheme and all.
@@ -48,3 +50,14 @@ class Settings(BaseSettings):
 
 
 settings = Settings()
+
+# Whether a signing key was configured, as opposed to generated below. An empty string
+# counts as unset: docker-compose passes `${CHEMFLUX_SESSION_SECRET:-}`, which arrives as
+# "" when the variable is absent from .env.
+SESSION_SECRET_CONFIGURED = bool(settings.session_secret)
+
+if not SESSION_SECRET_CONFIGURED:
+    # Fresh per process, so sessions do not survive a restart and every worker of a
+    # multi-worker server would sign with a different key. Usable on a laptop, which is why
+    # app.main allows it only while dev_login is on and refuses to serve otherwise.
+    settings.session_secret = secrets.token_urlsafe(32)
