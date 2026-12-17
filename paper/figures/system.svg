@@ -1,0 +1,120 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+  ChemFlux-X: end-to-end system figure.
+
+  Double-column journal width. The viewBox is in millimetres (1 unit = 1 mm), so
+  every stroke width and type size below is a true print measurement: headings
+  2.9 units = 8.2 pt, body 2.5 = 7.1 pt, annotations 2.1 = 6.0 pt. Nothing is
+  rescaled on export, so the sizes here are the sizes on the page.
+
+  Palette chosen and validated by check_palette.py; report in palette-check.txt.
+  Colour is never the only cue: the instructor path is dashed and every box is
+  labelled, so the figure survives greyscale printing.
+
+  Labels that sit over the boundary rule carry a white halo (paint-order) so the
+  rule appears to break behind the text rather than strike through it.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" width="180mm" height="76mm" viewBox="0 0 180 76">
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5"
+            markerWidth="5" markerHeight="5" orient="auto-start-reverse">
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#333333"/>
+    </marker>
+    <style>
+      text { font-family: "Helvetica Neue", Helvetica, Arial, sans-serif; fill: #333333; }
+      .region    { fill: none; stroke-width: 0.45; }
+      .card      { fill: #FFFFFF; stroke: #333333; stroke-width: 0.25; }
+      .h         { font-size: 2.9px; font-weight: 600; text-anchor: middle; }
+      .hs        { font-size: 2.4px; font-weight: 600; text-anchor: middle; }
+      .sub       { font-size: 2.1px; text-anchor: middle; fill: #6B6B6B; }
+      .lab       { font-size: 2.5px; text-anchor: middle; }
+      .small     { font-size: 2.1px; text-anchor: middle; }
+      .left      { font-size: 2.1px; text-anchor: start; }
+      .halo      { paint-order: stroke; stroke: #FFFFFF; stroke-width: 1.0;
+                   stroke-linejoin: round; }
+      .flow      { fill: none; stroke: #333333; stroke-width: 0.35; marker-end: url(#arrow); }
+      .flow-dash { fill: none; stroke: #333333; stroke-width: 0.3;
+                   stroke-dasharray: 1.4 1.0; marker-end: url(#arrow); }
+    </style>
+  </defs>
+
+  <rect width="180" height="76" fill="#FFFFFF"/>
+
+  <!-- ===================== regions ===================== -->
+  <rect x="3" y="8" width="39" height="58" rx="1.5" class="region" stroke="#AA4499" fill="#F8EEF5"/>
+  <rect x="55" y="8" width="122" height="58" rx="1.5" class="region" stroke="#009E73" fill="#EDF8F4"/>
+
+  <text class="hs" x="22.5" y="13.6" fill="#AA4499">Virtual learning environment</text>
+  <text class="sub" x="22.5" y="17.4">Moodle, Canvas</text>
+  <text class="h" x="116" y="13.6" fill="#009E73">ChemFlux-X</text>
+  <text class="sub" x="116" y="17.4">open platform, LTI 1.3 tool</text>
+
+  <!-- ================ institutional boundary ================ -->
+  <line x1="48.5" y1="5" x2="48.5" y2="67.5" stroke="#333333" stroke-width="0.3"
+        stroke-dasharray="2 1.4"/>
+  <text class="small halo" x="48.5" y="4.2" font-weight="600">LTI 1.3</text>
+
+  <!-- ================ instructor path (dashed) ================ -->
+  <path class="flow-dash" d="M 37 22 L 71 22 L 71 25"/>
+  <text class="small" x="71" y="20.6">deep linking</text>
+
+  <!-- ===================== VLE contents ===================== -->
+  <rect x="8" y="28" width="29" height="11" rx="0.8" class="card"/>
+  <text class="lab" x="22.5" y="34.4">Course activity</text>
+
+  <rect x="8" y="51" width="29" height="11" rx="0.8" class="card"/>
+  <text class="lab" x="22.5" y="57.4">Gradebook</text>
+
+  <!-- ===================== launch ===================== -->
+  <path class="flow" d="M 37 33.5 L 59 33.5"/>
+  <text class="small halo" x="48.5" y="31.4">launch</text>
+  <text class="small halo" x="48.5" y="37.2">id_token</text>
+
+  <!-- ===================== question bank ===================== -->
+  <rect x="59" y="25" width="24" height="16" rx="0.8" class="card"/>
+  <text class="lab" x="71" y="31.6">Question bank</text>
+  <text class="small" x="71" y="36.2">spectra, target structure</text>
+
+  <path class="flow" d="M 83 33.5 L 87 33.5"/>
+
+  <!-- ===================== student workspace ===================== -->
+  <rect x="87" y="23" width="38" height="20" rx="0.8" class="card"/>
+  <text class="lab" x="106" y="28.4" font-weight="600">Student workspace</text>
+  <text class="small" x="106" y="33.2">spectra viewer (NMRium)</text>
+  <text class="small" x="106" y="37.0">structure editor (Ketcher)</text>
+  <text class="small" x="106" y="40.8">draws a candidate structure</text>
+
+  <!-- ===================== grading ===================== -->
+  <rect x="138" y="23" width="37" height="20" rx="0.8" class="card"
+        stroke="#D55E00" stroke-width="0.45"/>
+  <text class="lab" x="156.5" y="28.4" font-weight="600" fill="#D55E00">Chemistry-aware grading</text>
+  <text class="small" x="156.5" y="33.2">canonical form (RDKit)</text>
+  <text class="small" x="156.5" y="37.0">structural checks against the data</text>
+  <text class="small" x="156.5" y="40.8">explains which check failed</text>
+
+  <!-- the answer loop -->
+  <path class="flow" d="M 125 29 L 138 29"/>
+  <text class="small" x="131.5" y="27.6">structure</text>
+  <path class="flow" d="M 138 37.5 L 125 37.5"/>
+  <text class="small" x="131.5" y="36.1">feedback</text>
+  <text class="small" x="131.5" y="41.4" font-style="italic">redraw</text>
+
+  <!-- ===================== the mark returning ===================== -->
+  <path class="flow" d="M 156.5 43 L 156.5 50"/>
+  <text class="left" x="158" y="47.6">mark</text>
+
+  <rect x="138" y="50" width="37" height="12" rx="0.8" class="card"/>
+  <text class="lab" x="156.5" y="55.6">Attempt recorded</text>
+  <text class="small" x="156.5" y="59.6">structure, mark, reason</text>
+
+  <path class="flow" d="M 138 56 L 37 56"/>
+  <text class="small halo" x="95" y="54.4">score posted back to the gradebook (AGS)</text>
+
+  <!-- ===================== legend ===================== -->
+  <line x1="60" y1="72" x2="68" y2="72" stroke="#333333" stroke-width="0.35"
+        marker-end="url(#arrow)"/>
+  <text class="left" x="70" y="72.8">student path</text>
+  <line x1="105" y1="72" x2="113" y2="72" stroke="#333333" stroke-width="0.3"
+        stroke-dasharray="1.4 1.0" marker-end="url(#arrow)"/>
+  <text class="left" x="115" y="72.8">instructor path (deep linking)</text>
+</svg>

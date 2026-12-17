@@ -1,0 +1,15 @@
+ChemFlux-X figure palette check
+Colours from the Okabe & Ito (2008) and Paul Tol qualitative sets.
+Distances are OKLab x100; dichromacy simulated with Machado et al. (2009), severity 1.0.
+Floors: normal >= 15, each dichromacy >= 8
+
+pair                          normal    protanopia  deuteranopia    tritanopia   verdict
+-----------------------------------------------------------------------------------------
+platform / grading          25.8 ok       13.0 ok       11.0 ok       31.4 ok    pass
+platform / vle              30.3 ok       21.4 ok       10.7 ok       25.9 ok    pass
+platform / ink              32.6 ok       34.0 ok       29.9 ok       32.8 ok    pass
+grading / vle               21.2 ok       21.5 ok       20.9 ok       11.1 ok    pass
+grading / ink               34.5 ok       25.2 ok       34.2 ok       36.9 ok    pass
+vle / ink                   28.6 ok       20.5 ok       23.9 ok       27.0 ok    pass
+
+ALL PAIRS PASS
