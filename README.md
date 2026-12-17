@@ -255,8 +255,10 @@ uv run ruff check . && uv run ruff format --check .
 ```
 
 Frontend tests use [Vitest](https://vitest.dev/) and live in `frontend/tests/`, mirroring
-`backend/tests/`. The logic sits in plain importable modules rather than inside components,
-which is what makes it testable without a DOM:
+`backend/tests/`. Most of the logic sits in plain importable modules rather than inside
+components, which is what makes it testable without a DOM; those run in Vitest's `node`
+environment. `App.test.tsx` renders, and asks for jsdom with a `@vitest-environment` docblock
+of its own, stubbing Ketcher and NMRium so no test loads a WebAssembly bundle:
 
 ```
 frontend/
@@ -273,7 +275,9 @@ frontend/
     ├── answerKey.test.ts blank vs zero, fragments, weights, file checks
     ├── result.test.ts    correct / review / partial, score as a percentage
     ├── route.test.ts     parsing and round-tripping every route
-    └── spectra.test.ts   filtering, the simulated badge, path-safe file names
+    ├── spectra.test.ts   filtering, the simulated badge, path-safe file names
+    └── App.test.tsx      what the page offers a student, an instructor and someone
+                          unidentified, and that the Author link goes there (jsdom)
 ```
 
 `tsconfig.test.json` type-checks the tests; `tsconfig.app.json` covers `src/` only, so the
@@ -401,7 +405,7 @@ another host (see `frontend/.env.example`).
 - **Platforms are registered from the command line** (`python -m app.register_platform`). There is no admin UI and no dynamic registration, so an administrator needs shell access to the backend.
 - **A new client ID strands everyone's history.** Local users are keyed on (platform registration, LTI `sub`), and a registration is one (issuer, client ID) pair. If an administrator deletes and recreates the tool in Moodle, Moodle mints a fresh client ID, so every returning student becomes a new local user with no attempts and, because the old row still holds the address, no email. Reconfigure the existing tool rather than replacing it; observed in verification, not yet handled.
 - **The launch is verified against Moodle 5.3 and nothing else.** A student and a teacher launch were driven end to end on 17 December 2026, roles and the instructor gate included ([docs/lti-testing.md](docs/lti-testing.md) is the run). Canvas, Blackboard and Brightspace are untried, and so is anything that sends more than one role, an LTI Advantage deep link, or a launch with the name and email claims suppressed.
-- Frontend tests cover the logic modules only. Nothing renders a component, so a regression in the markup or in the NMRium/Ketcher wiring would get through.
+- **Only `App.tsx` is covered by a rendering test**, and only for who may see what. The editors and viewers (`QuestionEditor`, `SpectraManager`, `SpectraViewer`, `StructureEditor`) are stubbed wherever they appear, so a regression inside one of them, or in the NMRium/Ketcher wiring, still gets through.
 
 ## Licence
 

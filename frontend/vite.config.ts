@@ -14,12 +14,14 @@ export default defineConfig({
   server: { port: 5173, proxy },
   preview: { port: 5173, proxy },
 
-  // Tests live in tests/, mirroring backend/tests/. They cover the importable modules
-  // (src/api.ts, src/result.ts, src/spectra.ts), not the React components, so no DOM
-  // environment is needed and the suite stays fast. Rendering tests would need jsdom plus
-  // Ketcher and NMRium stubs; that is a Phase 1 job.
+  // Tests live in tests/, mirroring backend/tests/. The default environment stays `node`,
+  // which is all the pure modules (route.ts, result.ts, spectra.ts) need and keeps them
+  // fast; the files that render a component ask for jsdom with a `@vitest-environment`
+  // docblock of their own. Ketcher and NMRium are stubbed per test file rather than here,
+  // so a stub is visible in the test that relies on it.
   test: {
     environment: 'node',
-    include: ['tests/**/*.test.ts'],
+    include: ['tests/**/*.test.{ts,tsx}'],
+    restoreMocks: true,
   },
 });
