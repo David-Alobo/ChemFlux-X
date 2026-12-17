@@ -32,6 +32,31 @@ def parse_structure(text: str) -> Chem.Mol:
     return mol
 
 
+def is_empty(text: str) -> bool:
+    """Whether a submission holds no structure at all.
+
+    This is the mis-click case: the editor was opened and Check was pressed without anything
+    being drawn. It is deliberately narrower than "did not parse". A drawing with an
+    impossible valence, or one in disconnected pieces, is a real answer that happens to be
+    wrong, and is marked as such; an empty canvas is not an answer and there is nothing to
+    mark. The MOL block is read without sanitising so that a chemically invalid drawing
+    still counts its atoms rather than failing and looking empty.
+
+    Args:
+        text: The submission, as SMILES or a MOL block.
+
+    Returns:
+        True when there is nothing to grade. False whenever that is not certain, so a real
+        answer is never thrown away by this check.
+    """
+    if not (text or "").strip():
+        return True
+    if "M  END" in text:
+        mol = Chem.MolFromMolBlock(text, sanitize=False)
+        return mol is not None and mol.GetNumAtoms() == 0
+    return False
+
+
 def canonical_smiles(mol: Chem.Mol) -> str:
     return Chem.MolToSmiles(mol)
 

@@ -238,6 +238,44 @@ def test_attempt_correct_partial_and_invalid(client):
     assert bad["score"] == 0 and bad["canonical_smiles"] is None
 
 
+# An empty canvas, as Ketcher exports it: a counts line reporting zero atoms.
+EMPTY_CANVAS = "\n  Ketcher 12172026152\n\n  0  0  0     0  0            999 V2000\nM  END\n"
+
+
+@pytest.mark.parametrize("structure", [EMPTY_CANVAS, "", "   ", "\n"])
+def test_an_empty_submission_is_refused_and_records_nothing(client, structure):
+    """A stray click on Check must not cost a student the mark for the question.
+
+    Graded, an empty canvas scores zero, is saved as an attempt, and posts that zero to the
+    gradebook. The refusal has to happen before any of that, so the check here is that no
+    attempt row appears, not only that the response is a 422.
+    """
+    qid = seed()
+    with SessionLocal() as s:
+        before = s.query(Attempt).count()
+
+    r = client.post(f"/api/questions/{qid}/attempts", json={"structure": structure})
+    assert r.status_code == 422
+    assert r.json()["detail"] == "Draw a structure before checking it."
+
+    with SessionLocal() as s:
+        assert s.query(Attempt).count() == before
+
+
+def test_a_wrong_drawing_is_still_marked(client):
+    """The refusal is for an empty canvas only, not for anything that fails to parse.
+
+    A student who drew something has answered the question, and gets a mark and an attempt
+    row for it. If this ever starts returning 422, the guard above has grown too wide.
+    """
+    qid = seed()
+    r = client.post(f"/api/questions/{qid}/attempts", json={"structure": "C1CC"})
+    assert r.status_code == 200
+    assert r.json()["score"] == 0
+    with SessionLocal() as s:
+        assert s.query(Attempt).count() == 1
+
+
 def test_attempt_is_stored_with_exact_version(client):
     q = _new_question(client)
     client.post(f"/api/questions/{q['id']}/attempts", json={"structure": ANSWER, "hints_used": 2})

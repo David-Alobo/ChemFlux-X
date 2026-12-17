@@ -266,3 +266,35 @@ class TestMassAndFragments:
     def test_invalid_smarts(self):
         with pytest.raises(chem.StructureError, match="Invalid SMARTS"):
             chem.has_fragment(chem.parse_structure("CCO"), "[C")
+
+
+class TestIsEmpty:
+    """What counts as nothing to mark.
+
+    This decides whether a submission is refused outright or graded, so the line between
+    "nothing was drawn" and "something wrong was drawn" has to sit exactly where it is: a
+    wrong drawing is an answer and must still be marked.
+    """
+
+    # An empty canvas, as Ketcher exports it.
+    EMPTY_CANVAS = "\n  Ketcher 12172026152\n\n  0  0  0     0  0            999 V2000\nM  END\n"
+
+    @pytest.mark.parametrize("empty", ["", "   ", "\n", None, EMPTY_CANVAS])
+    def test_nothing_drawn(self, empty):
+        assert chem.is_empty(empty) is True
+
+    def test_a_drawn_molecule(self):
+        assert chem.is_empty(Chem.MolToMolBlock(Chem.MolFromSmiles("CCO"))) is False
+
+    @pytest.mark.parametrize("drawn", ["CCO", "C1CC", "xyz", "C(C)(C)(C)(C)C", "CCO.O"])
+    def test_anything_a_student_typed_or_drew_is_not_empty(self, drawn):
+        # Unreadable and disconnected submissions are wrong answers, not absent ones. They
+        # go on to be graded and recorded; only a blank canvas is refused.
+        assert chem.is_empty(drawn) is False
+
+    def test_an_impossible_valence_still_counts_its_atoms(self):
+        # Sanitisation would fail on this; the atom count must still be read, or a bad
+        # drawing would look like an empty one and escape marking.
+        block = Chem.MolToMolBlock(Chem.MolFromSmiles("C(C)(C)(C)C"))
+        block = block.replace("M  END", "M  CHG  1   1   3\nM  END")
+        assert chem.is_empty(block) is False

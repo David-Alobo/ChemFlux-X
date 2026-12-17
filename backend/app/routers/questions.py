@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app import storage
 from app.config import settings
 from app.deps import Principal, PrincipalDep, SessionDep, StaffDep, UserDep
-from app.grading import AnswerKey, ValidationReport, grade, validate_answer_key
+from app.grading import AnswerKey, ValidationReport, chem, grade, validate_answer_key
 from app.lti.ags import AgsError, post_score
 from app.models import (
     Attempt,
@@ -330,6 +330,15 @@ def submit_attempt(question_id: int, body: AttemptIn, session: SessionDep, princ
     if not _can_view(q, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
     v = q.current_version
+    # An empty canvas is a mis-click, not an answer. Graded, it would score zero, be saved
+    # as an attempt, and post that zero to the gradebook, so one stray click on Check could
+    # cost a student the mark for the question. Refused here: nothing is recorded and
+    # nothing is sent to the platform. A drawing that is merely wrong is still marked.
+    if chem.is_empty(body.structure):
+        raise HTTPException(
+            status.HTTP_422_UNPROCESSABLE_CONTENT,
+            "Draw a structure before checking it.",
+        )
     result = grade(body.structure, AnswerKey.model_validate(v.answer_key))
 
     attempt = Attempt(
