@@ -117,7 +117,8 @@ The issuer must be exactly the `iss` the platform puts in its tokens. A trailing
 stripped; scheme and port are not, because the lookup is an exact match.
 
 **[docs/lti-testing.md](docs/lti-testing.md) has the whole procedure against a real Moodle**,
-both halves of the registration and what each failure message means.
+both halves of the registration, the claims a real launch carries, and what each failure
+message means. It is a transcript of a run, not a plan; `tools/moodle/` has the scripts.
 
 ### Running it without a VLE
 
@@ -187,6 +188,7 @@ chemflux-x/
 ├── frontend/           React + Vite + TypeScript, NMRium + Ketcher
 ├── legacy/             original HTML/CSS mockup, kept for design reference
 ├── docs/               lti-testing.md: launching from a real Moodle
+├── tools/moodle/       scripts that set up Moodle and drive a real launch
 ├── .github/workflows/  CI: backend, frontend, whole-stack smoke test; CD: release images
 ├── .env.example        settings for docker compose (copy to .env)
 └── docker-compose.yml  Postgres + API + web app
@@ -377,7 +379,7 @@ another host (see `frontend/.env.example`).
 |---|---|
 | **0 (done)** | Repo layout, data model, RDKit grading + validation, NMRium + Ketcher problem page, sample problem |
 | **1 (done)** | Question editor UI, JCAMP upload UI, author view of the validation report |
-| 2 (in progress) | ~~LTI 1.3 launch~~ done; deep linking + AGS grade passback; Moodle in docker-compose |
+| 2 (in progress) | ~~LTI 1.3 launch~~ done and ~~verified against real Moodle~~ done; deep linking + AGS grade passback |
 | 3 | Sharing/visibility, review queue, flags, item statistics |
 | 4 | Tutor agent with graded hints over the spectra |
 | 5 | Problem generator (PubChem/GDB → predicted spectra → difficulty by molecular complexity / assembly index) |
@@ -391,7 +393,8 @@ another host (see `frontend/.env.example`).
 - **With `CHEMFLUX_DEV_LOGIN` on, which is the default, every request acts as one dev instructor** (`app/deps.py`). That is deliberate, so the app runs with no VLE attached, but it means anyone reaching it can read every answer key. Turn it off and set a session secret before students can open it.
 - **Only the launch half of LTI is built.** No grade reaches a gradebook: AGS passback is still to come, so scores live in this app's database and nowhere else.
 - **Platforms are registered from the command line** (`python -m app.register_platform`). There is no admin UI and no dynamic registration, so an administrator needs shell access to the backend.
-- **The launch has only ever been tested against a platform these tests invented.** A fake platform agrees with our reading of the spec by construction. [docs/lti-testing.md](docs/lti-testing.md) is the procedure for checking it against a real Moodle; it has not been run yet.
+- **A new client ID strands everyone's history.** Local users are keyed on (platform registration, LTI `sub`), and a registration is one (issuer, client ID) pair. If an administrator deletes and recreates the tool in Moodle, Moodle mints a fresh client ID, so every returning student becomes a new local user with no attempts and, because the old row still holds the address, no email. Reconfigure the existing tool rather than replacing it; observed in verification, not yet handled.
+- **The launch is verified against Moodle 5.3 and nothing else.** A student and a teacher launch were driven end to end on 17 December 2026, roles and the instructor gate included ([docs/lti-testing.md](docs/lti-testing.md) is the run). Canvas, Blackboard and Brightspace are untried, and so is anything that sends more than one role, an LTI Advantage deep link, or a launch with the name and email claims suppressed.
 - Frontend tests cover the logic modules only. Nothing renders a component, so a regression in the markup or in the NMRium/Ketcher wiring would get through.
 
 ## Licence

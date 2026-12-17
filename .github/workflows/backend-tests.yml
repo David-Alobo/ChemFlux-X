@@ -23,4 +23,8 @@ jobs:
       - run: uv sync --frozen
       - run: uv run ruff check .
       - run: uv run ruff format --check .
+      # The Moodle verification scripts are not part of the package and have no tests of
+      # their own (they need a live Moodle), so lint is the only check they get.
+      - run: uv run ruff check ../tools
+      - run: uv run ruff format --check ../tools
       - run: uv run pytest --cov
