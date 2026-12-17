@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
-import type { Spectrum } from './api';
-import { hasSimulated, nmrSpectra, spectraKey, spectrumFileName } from './spectra';
+import type { Spectrum } from '../src/api';
+import { hasSimulated, nmrSpectra, spectraKey, spectrumFileName } from '../src/spectra';
 
 function spectrum(partial: Partial<Spectrum> & Pick<Spectrum, 'id' | 'kind'>): Spectrum {
   return {

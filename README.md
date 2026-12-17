@@ -155,16 +155,24 @@ uv run pytest --cov           # with coverage report
 uv run ruff check . && uv run ruff format --check .
 ```
 
-Frontend tests use [Vitest](https://vitest.dev/) and sit beside the module they cover. The
-logic lives in plain importable modules rather than inside components, which is what makes it
-testable without a DOM:
+Frontend tests use [Vitest](https://vitest.dev/) and live in `frontend/tests/`, mirroring
+`backend/tests/`. The logic sits in plain importable modules rather than inside components,
+which is what makes it testable without a DOM:
 
 ```
-src/
-├── api.ts        + api.test.ts        request shape, MOL blocks through JSON, error messages
-├── result.ts     + result.test.ts     correct / review / partial, score as a percentage
-└── spectra.ts    + spectra.test.ts    which spectra go to NMRium, path-safe file names
+frontend/
+├── src/
+│   ├── api.ts          typed client for the backend
+│   ├── result.ts       how a graded attempt is presented
+│   └── spectra.ts      which spectra go to NMRium, and under what file name
+└── tests/
+    ├── api.test.ts     request shape, MOL blocks through JSON, error messages
+    ├── result.test.ts  correct / review / partial, score as a percentage
+    └── spectra.test.ts filtering, the simulated badge, path-safe file names
 ```
+
+`tsconfig.test.json` type-checks the tests; `tsconfig.app.json` covers `src/` only, so the
+production build never compiles test code.
 
 ```bash
 cd frontend

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
-import { api } from './api';
+import { api } from '../src/api';
 
 /** Stand in for fetch and record what the client asked for. */
 function stubFetch(response: { ok: boolean; status?: number; statusText?: string; body?: unknown }) {
