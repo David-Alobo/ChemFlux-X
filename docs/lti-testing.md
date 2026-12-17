@@ -1,14 +1,19 @@
 # Testing a launch against a real Moodle
 
 The LTI code has thorough tests, but they are tests against a platform *this repository
-invented*: `tests/integration/test_lti_launch.py` generates an RSA key, serves it as a JWKS
-and mints its own tokens. A fake platform agrees with our reading of the specification by
-construction, so it cannot find the places where that reading is wrong. Real Moodle can.
+invented*: `backend/tests/integration/test_lti_launch.py` generates an RSA key, serves it as
+a JWKS and mints its own tokens. A fake platform agrees with our reading of the specification
+by construction, so it cannot find the places where that reading is wrong. Real Moodle can.
 
-This is the procedure for doing that. **It has not been executed by whoever wrote this file**
-— there is no Docker on that machine — so treat it as a careful reading of the Moodle
-documentation rather than a transcript. Corrections welcome; it is a short document precisely
-so that fixing it is cheap.
+**This procedure has been executed.** It was run on 17 December 2026 against Moodle 5.3.2+
+(`MOODLE_503_STABLE`, version string `2026100502.02`) under moodlehq/moodle-docker, with the
+tool on this repository's commit at the time. Both a student and a teacher launch reached an
+authenticated session. The sections below are what happened, not what should happen; where an
+earlier draft of this file was wrong,
+[What the first run corrected](#what-the-first-run-corrected) says so.
+
+Everything here is scripted in [`tools/moodle/`](../tools/moodle/), including a driver that
+prints every hop of the launch.
 
 ## Why there is no `moodle` service in docker-compose.yml
 
@@ -25,74 +30,116 @@ checkout, so it is a thing you run *beside* this project rather than inside it.
 
 ## 1. Run Moodle
 
-Follow moodle-docker's own README. In outline:
-
 ```bash
-git clone https://github.com/moodlehq/moodle.git /path/to/moodle
-git clone https://github.com/moodlehq/moodle-docker.git
+git clone --depth 1 --branch MOODLE_503_STABLE \
+    https://github.com/moodle/moodle.git /path/to/moodle
+git clone --depth 1 https://github.com/moodlehq/moodle-docker.git
 cd moodle-docker
+
 export MOODLE_DOCKER_WWWROOT=/path/to/moodle
 export MOODLE_DOCKER_DB=pgsql
-cp config.docker-template.php $MOODLE_DOCKER_WWWROOT/config.php
+export MOODLE_DOCKER_WEB_PORT=8080      # not 8000: this project's backend is on 8000
+export MOODLE_DOCKER_PHP_VERSION=8.3
+
+cp config.docker-template.php "$MOODLE_DOCKER_WWWROOT/config.php"
 bin/moodle-docker-compose up -d
 bin/moodle-docker-wait-for-db
 bin/moodle-docker-compose exec webserver php admin/cli/install_database.php \
-    --agree-license --fullname="Dev" --shortname="dev" --adminpass="Password1!"
+    --agree-license --fullname=ChemFluxTest --shortname=cfx \
+    --adminuser=admin --adminpass='Password1!' --adminemail=admin@example.com
 ```
 
-Moodle is then on `http://localhost:8000` by default.
+Moodle is then on `http://localhost:8080`, and `$CFG->wwwroot` — which is the `iss` of every
+token it signs — is exactly that string.
+
+Three things that cost time on the first run:
+
+- **`config.php` goes at the root of the Moodle checkout, not in `public/`.** Moodle 5 moved
+  the web root to `public/`, and `public/config.php` already exists as a shipped loader that
+  reads `../config.php`. Overwriting it does not help, and the CLI installer looks only at
+  the root, where it reports `config.php does not exist, can not continue` and nothing else.
+  Check with `ls` before blaming the installer; an unset `$MOODLE_DOCKER_WWWROOT` in the
+  shell that ran `cp` is the likely cause, since `cp` then writes to `/config.php`.
+- **`admin/cli` also stays at the root** in the `public/` layout, so the install command
+  above runs from `/var/www/html`, not `/var/www/html/public`. The web server finds the new
+  layout by itself: `moodlehq/moodle-php-apache` logs `Detected /public directory`.
+- **Under WSL, the containers die between commands** if nothing is holding the distro open:
+  WSL shuts the distro down when the last session exits, taking `dockerd` with it. Keep a
+  session alive (`wsl -d Ubuntu -- bash -lc 'sleep 10800'` in the background is enough) for
+  as long as the Moodle stack needs to live.
 
 > **LTI 1.3 needs a working `openssl.cnf` on the Moodle container.** Moodle's own tracker
-> records this as a prerequisite; if key generation fails on the Moodle side, that is the
-> first thing to check.
+> records this as a prerequisite. `moodlehq/moodle-php-apache` has one; if you build your own
+> image and key generation fails on the Moodle side, that is the first thing to check.
 
 ## 2. Register this tool *in* Moodle
 
-**Site administration → Plugins → Activity modules → External tool → Manage tools →
-configure a tool manually.**
+Doing it by hand means **Site administration → Plugins → Activity modules → External tool →
+Manage tools → configure a tool manually**, then creating a course, two users and an activity.
+[`tools/moodle/setup_lti.php`](../tools/moodle/setup_lti.php) does all of it in one command
+and prints what the other half needs:
+
+```bash
+cp /path/to/ChemFlux-X/tools/moodle/setup_lti.php "$MOODLE_DOCKER_WWWROOT/"
+bin/moodle-docker-compose exec webserver php setup_lti.php --toolbase=http://localhost:5173
+```
+
+It creates the LTI 1.3 tool type, a course `chemflux`, `teacher1` and `student1` (password
+`Password1!`), and an External tool activity, then prints the issuer, client ID, deployment
+ID and the `register_platform` command to paste. Re-running it deletes and recreates the tool
+type, so the client ID changes; re-register when it does.
+
+The values it sets, if you are doing this through the UI instead:
 
 | Field | Value |
 |---|---|
 | Tool name | ChemFlux-X |
-| Tool URL | `http://host.docker.internal:5173/` |
+| Tool URL | `http://localhost:5173/` |
 | LTI version | **LTI 1.3** |
-| Public key type | Keyset URL — but see below |
-| Initiate login URL | `http://host.docker.internal:5173/api/lti/login` |
-| Redirection URI(s) | `http://host.docker.internal:5173/api/lti/launch` |
+| Public key type | Keyset URL |
+| Public keyset URL | `http://localhost:5173/api/lti/jwks` |
+| Initiate login URL | `http://localhost:5173/api/lti/login` |
+| Redirection URI(s) | `http://localhost:5173/api/lti/launch` |
 
 Two things to get right:
 
-- **The host.** Moodle is in a container and must reach this tool at an address that resolves
-  *from inside that container*, which is not `localhost`. `host.docker.internal` works on
-  Docker Desktop. Whatever you use must also be what `CHEMFLUX_TOOL_BASE_URL` is set to, and
-  it must match the registered redirect URI exactly, scheme and port included.
+- **The host is `localhost`, not `host.docker.internal`.** During a launch Moodle never calls
+  this tool from inside its container: every hop is a redirect or a form POST that the
+  *browser* makes, so the only thing that has to resolve is what the browser sees. Verified
+  by the run above, where a containerised Moodle and a tool on the Docker host talked to each
+  other through `localhost` with no `host.docker.internal` anywhere.
+  This changes when AGS lands: a grade passback is the tool calling Moodle server-side, and
+  Moodle fetching the tool's keyset server-side, and *that* keyset URL will need a host the
+  Moodle container can resolve.
 - **Public key type.** This is where Moodle will look for *our* signing keys. The launch half
-  does not need them — we verify Moodle's signature, not the other way round — but Moodle's
-  form asks anyway. Until the tool keypair lands with AGS, use RSA key and paste anything
-  Moodle accepts, or point the keyset URL at an endpoint that does not exist yet and ignore
-  the resulting service failures. **Grade passback will not work either way**; that is the
-  next slice, not a misconfiguration.
+  does not need them — we verify Moodle's signature, not the other way round. In the run
+  above the keyset URL pointed at `/api/lti/jwks`, which does not exist yet, and every launch
+  still worked. **Grade passback will not work until it does exist**; that is the next slice,
+  not a misconfiguration.
 
-Save the tool, then open its details. Moodle shows the **client ID** and the **deployment
-ID**. You need both.
+Whatever host you use must also be what `CHEMFLUX_TOOL_BASE_URL` is set to, and it must match
+the registered redirect URI exactly, scheme and port included. Moodle checks the incoming
+`redirect_uri` against its stored list and, on a mismatch, throws a bare `Invalid request`
+from `mod/lti/auth.php` that names nothing.
 
 ## 3. Register Moodle *in* this tool
 
 ```bash
 cd backend
 uv run python -m app.register_platform \
-    --issuer http://localhost:8000 \
-    --client-id <the client ID Moodle showed> \
-    --deployment-id <the deployment ID Moodle showed>
+    --issuer http://localhost:8080 \
+    --client-id <the client ID setup_lti.php printed> \
+    --deployment-id <the deployment ID setup_lti.php printed>
 ```
 
 The three endpoint URLs are derived from the issuer on Moodle's standard paths
 (`/mod/lti/auth.php`, `/mod/lti/token.php`, `/mod/lti/certs.php`). Pass `--auth-login-url`,
 `--auth-token-url` and `--jwks-url` for any other VLE.
 
-**The issuer must be exactly the `iss` Moodle puts in its tokens**, which is its configured
-site URL. A trailing slash is stripped, but `http` vs `https` and the port are not negotiable:
-the lookup is an exact match, and a mismatch produces `No platform is registered for issuer`.
+**The issuer must be exactly the `iss` Moodle puts in its tokens**, which is `$CFG->wwwroot`.
+A trailing slash is stripped, but `http` vs `https` and the port are not negotiable: the
+lookup is an exact match, and a mismatch produces `No platform is registered for issuer`.
+Moodle's deployment ID is the tool type's row id, so it is usually just `1`.
 
 Check it, and see everything registered:
 
@@ -100,37 +147,123 @@ Check it, and see everything registered:
 uv run python -m app.register_platform --list
 ```
 
-## 4. Run this tool so Moodle can reach it
+## 4. Run this tool so the browser can reach it
 
 ```bash
-CHEMFLUX_TOOL_BASE_URL=http://host.docker.internal:5173 \
+cd backend
+CHEMFLUX_TOOL_BASE_URL=http://localhost:5173 \
 CHEMFLUX_DEV_LOGIN=false \
 CHEMFLUX_SESSION_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))") \
-uv run uvicorn app.main:app --host 0.0.0.0 --port 8000
+CHEMFLUX_CORS_ORIGINS='["http://localhost:5173","http://localhost:8080"]' \
+uv run uvicorn app.main:app --host 127.0.0.1 --port 8000
+
+cd frontend && npm run dev    # :5173, proxies /api through to :8000
 ```
 
-Turn `dev_login` off for this. With it on, every request is an instructor whether the launch
-worked or not, so you cannot tell a working launch from a broken one — which is the whole
-point of the exercise.
+`CHEMFLUX_TOOL_BASE_URL` is the Vite port, not uvicorn's: the browser only ever talks to
+:5173. Turn `dev_login` off for this. With it on, every request is an instructor whether the
+launch worked or not, so you cannot tell a working launch from a broken one — which is the
+whole point of the exercise.
 
 ## 5. Launch
 
-Add an External tool activity to a course, pick ChemFlux-X, and open it as a student and then
-as a teacher.
+In a browser: open `http://localhost:8080`, log in as `student1` or `teacher1`
+(`Password1!`), open the course and the activity. The app appears in Moodle's iframe with the
+launched user's name in the top bar; a teacher sees **Author**, a student does not, and
+`#/author` tells a student that authoring is for instructors.
 
-What should happen: the activity opens the app in an iframe; a teacher sees **Author** in the
-top bar; a student does not, and `#/author` tells them authoring is for instructors.
+Scripted, which is what the run above did:
+
+```bash
+cd backend
+uv run python ../tools/moodle/drive_launch.py --user student1 --cmid 2
+uv run python ../tools/moodle/drive_launch.py --user teacher1 --cmid 2
+```
+
+`drive_launch.py` follows every hop by hand and prints each one, then prints the claims
+Moodle actually sent and probes the instructor gate. It ends `LAUNCH OK`. What it cannot
+check is anything a browser decides, so there is a second script for that:
+
+```bash
+uv run --with playwright python ../tools/moodle/browser_launch.py --user student1 --cmid 2
+```
+
+That one drives real Chrome through the same launch and reports which cookies Chrome kept and
+what `/api/me` returns from inside the Moodle iframe.
+
+## What a real launch contains
+
+The claims Moodle 5.3 sent, trimmed to what this tool reads:
+
+```
+iss             "http://localhost:8080"
+aud             "<client id>"
+sub             "4"
+name            "Sam Student"
+email           "student1@example.org"
+version         "1.3.0"
+message_type    "LtiResourceLinkRequest"
+deployment_id   "1"
+target_link_uri "http://localhost:5173/"
+roles           ["http://purl.imsglobal.org/vocab/lis/v2/membership#Learner"]
+context         {"id": "2", "label": "chemflux", "title": "Organic Spectroscopy",
+                 "type": ["CourseSection"]}
+resource_link   {"id": "1", "title": "ChemFlux-X activity", "description": ""}
+```
+
+A teacher's differs only in `sub`, `name`, `email` and
+`roles: ["http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor"]`.
+
+The role vocabulary is `http://`, not `https://`, even though the claim *names* are
+`https://`. `app/lti/claims.py` lists both spellings in `STAFF_ROLES`; the `http://` ones are
+what Moodle actually sends.
+
+The gate behaved as designed: `POST /api/questions` as the student returned
+`403 Only instructors can author questions.`, and as the teacher got past the gate (422 on a
+deliberately incomplete body, so nothing was created).
+
+## What the first run corrected
+
+Four things an earlier draft of this file got wrong, kept here because they are the kind of
+thing a careful reading of the documentation produces and only a run can disprove:
+
+1. **`host.docker.internal` was not needed, and naming it was wrong.** The claim behind it —
+   that Moodle must reach the tool from inside its container — is false for a launch. Every
+   hop is browser-mediated.
+2. **Moodle's default port collided with ours.** The draft said Moodle is on `:8000` *and*
+   told you to run uvicorn on `:8000`. Hence `MOODLE_DOCKER_WEB_PORT=8080`.
+3. **The session cookie survives.** The draft warned that `SameSite=None; Secure` would be
+   dropped over plain `http`, and called it the thing most likely to bite. Chrome kept it:
+   `localhost` is a trustworthy origin, so a `Secure` cookie set over `http://localhost` is
+   accepted, including by a cross-site iframe. Verified with real Chrome, in Moodle's iframe,
+   with `/api/me` returning 200 from inside it. The warning still holds for any host that is
+   not `localhost` — serve both over https there.
+4. **It sent you to an admin screen for the client ID and deployment ID.** Moodle does show
+   them there, but copying two generated strings out of a web page into a terminal is the
+   step most likely to go wrong silently, so `setup_lti.php` prints the whole
+   `register_platform` command instead.
+
+Re-running `setup_lti.php` deletes and recreates the tool type, so Moodle mints a new
+client ID. That is a different platform registration as far as this tool is concerned, and
+local users are keyed on (registration, `sub`), so every user comes back as a *new* local
+user with no history — `teacher1` was `user_id` 3 before a re-run and 5 after. Expected given
+the key, but worth knowing before you re-run it against anything you care about.
+
+One cosmetic problem the run did find and nobody has fixed: inside Moodle's embed container
+the iframe is short, and Ketcher and NMRium both throw `negative value is not valid` SVG
+errors as they lay out into it. The app is usable; the editors are cramped.
 
 ## When it does not work
 
 | Symptom | Likely cause |
 |---|---|
-| `No platform is registered for issuer ...` | The `--issuer` does not match Moodle's site URL exactly. The message names what it received; compare them character by character. |
-| `Deployment ... is not registered for this platform` | Re-run the registration with `--deployment-id`. |
+| `config.php does not exist, can not continue` | It is not at the root of the Moodle checkout. `public/config.php` is a different file and is not the one to create. |
+| Containers were up a minute ago and are gone | WSL shut the distro down. Hold a session open. |
+| `No platform is registered for issuer ...` | The `--issuer` does not match `$CFG->wwwroot` exactly. The message names what it received; compare them character by character. |
+| `Deployment ... is not registered for this platform` | Re-run the registration with `--deployment-id`. It is Moodle's tool type id. |
+| `Invalid request` from `mod/lti/auth.php`, with nothing else | The `redirect_uri` is not in Moodle's stored list for that tool, or `lti_message_hint` did not survive the trip. If you wrote the client yourself, unescape the HTML entities in Moodle's hidden form fields before posting them — a browser does, and Moodle `json_decode`s the result. |
 | `The launch token did not verify` | Moodle could not be reached at its `jwks_url`, or its key rotated and the fetch failed. Check the URL in `--list`. |
 | `This launch has expired or has already been used` | A reload of the launch POST. Open the activity again rather than refreshing — one state, one launch, by design. |
-| The app loads but is signed out | The session cookie is `SameSite=None; Secure`, which a browser will drop over plain `http` on anything but `localhost`. Serve both over https, or expect this. |
+| The app loads but is signed out | The session cookie is `SameSite=None; Secure`. On `localhost` a browser keeps it; anywhere else over plain `http` it will not. Serve both over https. |
 | Everyone is an instructor | `CHEMFLUX_DEV_LOGIN` is still on. |
-
-That last cookie row is the one most likely to bite, and it is the main thing worth confirming
-against a real browser rather than a test client, because `TestClient` does not enforce it.
+| A teacher's launch ends up at Moodle's `editmode.php` | A scripted client picking "the first form on the page". The teacher's activity page carries Moodle's edit-mode form first; match on the form that has `lti_message_hint`. |
