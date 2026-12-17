@@ -1,0 +1,11 @@
+{
+  "name": "chemflux-docs",
+  "private": true,
+  "description": "Tooling that renders the mermaid diagrams in architecture.md to images.",
+  "scripts": {
+    "diagrams": "mmdc --input architecture.md --output diagrams/architecture.md --outputFormat png --scale 3 --backgroundColor white"
+  },
+  "devDependencies": {
+    "@mermaid-js/mermaid-cli": "^12.2.0"
+  }
+}
