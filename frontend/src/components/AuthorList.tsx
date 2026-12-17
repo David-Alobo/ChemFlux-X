@@ -24,9 +24,12 @@ export function AuthorList() {
     <div className="author-list">
       <header className="editor-head">
         <h1>My questions</h1>
-        <a className="button" href={routeHash({ name: 'author-new' })}>
-          New question
-        </a>
+        <span className="head-actions">
+          <a href={routeHash({ name: 'author-review' })}>Review queue</a>
+          <a className="button" href={routeHash({ name: 'author-new' })}>
+            New question
+          </a>
+        </span>
       </header>
 
       {error && <div className="banner error">{error}</div>}

@@ -10,6 +10,7 @@ export type Route =
   | { name: 'deeplink' } //                         '#/deeplink'
   | { name: 'author-list' } //                      '#/author'
   | { name: 'author-new' } //                       '#/author/new'
+  | { name: 'author-review' } //                    '#/author/review'
   | { name: 'author-edit'; questionId: number }; //  '#/author/12'
 
 /**
@@ -34,6 +35,7 @@ export function parseRoute(hash: string): Route {
   }
   if (parts.length === 1) return { name: 'author-list' };
   if (parts[1] === 'new') return { name: 'author-new' };
+  if (parts[1] === 'review') return { name: 'author-review' };
 
   const id = Number(parts[1]);
   return Number.isInteger(id) && id > 0
@@ -52,6 +54,8 @@ export function routeHash(route: Route): string {
       return '#/author';
     case 'author-new':
       return '#/author/new';
+    case 'author-review':
+      return '#/author/review';
     case 'author-edit':
       return `#/author/${route.questionId}`;
   }

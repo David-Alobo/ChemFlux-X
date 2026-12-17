@@ -153,7 +153,9 @@
 .topnav a:hover { background: var(--hover); color: var(--accent); }
 
 /* The shell is a two-column grid for the solve view; the author screens use the full width. */
-.author-list, .editor { grid-column: 1 / -1; overflow-y: auto; padding: 20px 24px; }
+/* The app grid is `240px 1fr`; a screen that does not claim both columns is laid into
+   the 240px one, which squeezed the review queue to a third of the page. */
+.author-list, .editor, .review-queue { grid-column: 1 / -1; overflow-y: auto; padding: 20px 24px; }
 
 .editor-head { display: flex; align-items: center; gap: 14px; margin-bottom: 16px; }
 .editor-head h1 { font-size: 22px; margin: 0; }
@@ -244,4 +246,57 @@ a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
      fill the second row by default: one line of text was being drawn as an 800px block of
      colour. The banner is as tall as its own text and sits at the top of the row. */
   align-self: start;
+}
+
+/* --- review queue ------------------------------------------------------------------ */
+.head-actions {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.review-group {
+  margin-bottom: 28px;
+}
+.review-group h2 {
+  font-size: 15px;
+  margin: 0 0 10px;
+}
+.review-item {
+  display: grid;
+  /* Fixed first column so the structures line up down the page and can be compared at a
+     glance; that is the whole reason for drawing them. */
+  grid-template-columns: 320px 1fr;
+  gap: 16px;
+  align-items: start;
+  padding: 12px;
+  border: 1px solid var(--line, #d8dde2);
+  border-radius: 6px;
+  margin-bottom: 12px;
+}
+.review-structure {
+  width: 320px;
+  height: 220px;
+  background: #fff;
+  border: 1px solid var(--line, #d8dde2);
+  border-radius: 4px;
+}
+.review-detail code {
+  word-break: break-all;
+}
+.review-actions {
+  display: flex;
+  gap: 8px;
+  margin: 10px 0 6px;
+}
+.small {
+  font-size: 12px;
+}
+@media (max-width: 720px) {
+  .review-item {
+    grid-template-columns: 1fr;
+  }
+  .review-structure {
+    width: 100%;
+    height: auto;
+  }
 }
