@@ -38,13 +38,13 @@ services:
         condition: service_healthy
     # urllib rather than curl: the python:slim image has no curl, and adding one just for a
     # health check is a layer nobody needs. Migrations and seeding run first, hence the
-    # start period.
+    # start period. 127.0.0.1, not localhost, for the reason given on the frontend below.
     healthcheck:
       test:
         - CMD
         - python
         - -c
-        - import urllib.request as u; u.urlopen("http://localhost:8000/api/health")
+        - import urllib.request as u; u.urlopen("http://127.0.0.1:8000/api/health")
       interval: 5s
       timeout: 3s
       retries: 20
@@ -57,11 +57,21 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+    # 127.0.0.1, never localhost: nginx.conf says `listen 80`, which binds IPv4 only, while
+    # localhost can resolve to ::1 first. The probe would then be refused every time and the
+    # container would be marked unhealthy while serving perfectly well. vite.config.ts avoids
+    # the same trap for the dev-server proxy.
+    #
+    # wget with a curl fallback so the check does not depend on which of the two the base
+    # image happens to ship; nginx:alpine has busybox wget today.
     healthcheck:
-      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://localhost/"]
+      test:
+        - CMD-SHELL
+        - wget -q -O /dev/null http://127.0.0.1/ || curl -fsS -o /dev/null http://127.0.0.1/
       interval: 5s
       timeout: 3s
       retries: 10
+      start_period: 10s
 
 volumes:
   pgdata:
