@@ -6,12 +6,39 @@ import { api, type AttemptResult, type Question, type QuestionSummary } from './
 import { Feedback } from './components/Feedback';
 import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
+import { AuthorList } from './components/AuthorList';
+import { QuestionEditor } from './components/QuestionEditor';
 import { hasSimulated } from './spectra';
+import { routeHash } from './route';
+import { useRoute } from './useRoute';
 import './App.css';
 
+/** Picks the screen from the URL hash. See src/route.ts for why there is no router. */
 export default function App() {
+  const route = useRoute();
+
+  return (
+    <div className="app">
+      <header className="topbar">
+        <span className="brand">ChemFlux-X</span>
+        <span className="tagline">Structure elucidation practice</span>
+        <nav className="topnav">
+          <a href={routeHash({ name: 'solve', questionId: null })}>Solve</a>
+          <a href={routeHash({ name: 'author-list' })}>Author</a>
+        </nav>
+      </header>
+
+      {route.name === 'solve' && <SolveView initialId={route.questionId} />}
+      {route.name === 'author-list' && <AuthorList />}
+      {route.name === 'author-new' && <QuestionEditor questionId={null} />}
+      {route.name === 'author-edit' && <QuestionEditor questionId={route.questionId} />}
+    </div>
+  );
+}
+
+function SolveView({ initialId }: { initialId: number | null }) {
   const [questions, setQuestions] = useState<QuestionSummary[]>([]);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [selectedId, setSelectedId] = useState<number | null>(initialId);
   const [question, setQuestion] = useState<Question | null>(null);
   const [result, setResult] = useState<AttemptResult | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -23,7 +50,7 @@ export default function App() {
       .listQuestions()
       .then((qs) => {
         setQuestions(qs);
-        if (qs.length) setSelectedId(qs[0].id);
+        setSelectedId((current) => current ?? (qs.length ? qs[0].id : null));
       })
       .catch((e: Error) => setError(
           `Could not reach the API (${e.message}). Start it with: cd backend && uv run uvicorn app.main:app --reload --port 8000`,
@@ -55,12 +82,7 @@ export default function App() {
   const simulated = question ? hasSimulated(question.spectra) : false;
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <span className="brand">ChemFlux-X</span>
-        <span className="tagline">Structure elucidation practice</span>
-      </header>
-
+    <>
       <aside className="sidebar">
         <h2>Problems</h2>
         <ul>
@@ -110,6 +132,6 @@ export default function App() {
           </>
         )}
       </main>
-    </div>
+    </>
   );
 }
