@@ -126,6 +126,33 @@ export interface ReviewOutcome {
   message: string;
 }
 
+/**
+ * A question whose author has published it to the shared bank, waiting on a reviewer.
+ *
+ * Only `public` questions come here: see backend/app/publication.py for why review stops
+ * there. The caller never sees their own, so there is no "mine" flag to check.
+ */
+export interface QuestionReviewItem {
+  question_id: number;
+  title: string;
+  prompt_md: string;
+  version_no: number;
+  author_name: string;
+  formula: string;
+  /** The answer key's accepted structures, as SMILES. */
+  accepted: string[];
+  validation_ok: boolean;
+  validation_errors: string[];
+  validation_warnings: string[];
+}
+
+/** What a question decision did. See POST /api/review/questions/{id}. */
+export interface QuestionReviewOutcome {
+  question_id: number;
+  status: string;
+  message: string;
+}
+
 /** What POST and PUT /api/questions accept. */
 export interface QuestionInput {
   title: string;
@@ -259,6 +286,14 @@ export const api = {
     request<ReviewOutcome>(`/api/review/${attemptId}`, {
       method: 'POST',
       body: JSON.stringify({ accept, note }),
+    }),
+
+  listQuestionReview: () => request<QuestionReviewItem[]>('/api/review/questions'),
+
+  decideQuestionReview: (questionId: number, approve: boolean, note = '') =>
+    request<QuestionReviewOutcome>(`/api/review/questions/${questionId}`, {
+      method: 'POST',
+      body: JSON.stringify({ approve, note }),
     }),
 
   publishQuestion: (id: number) =>

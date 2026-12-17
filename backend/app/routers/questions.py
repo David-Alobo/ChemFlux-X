@@ -21,6 +21,7 @@ from app.models import (
     Spectrum,
     SpectrumKind,
 )
+from app.publication import status_after_publish
 from app.schemas import (
     AttemptIn,
     AttemptOut,
@@ -225,8 +226,10 @@ def publish_question(question_id: int, session: SessionDep, user: StaffDep):
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             {"message": "Answer key failed validation", "errors": report.errors},
         )
-    # TODO(phase 3): public questions go to the review queue (in_review) instead.
-    q.status = QuestionStatus.published
+    # A public question enters the shared bank, where people who cannot see the answer key
+    # will find and set it, so it goes to another instructor first. Anything narrower
+    # publishes outright. See app/publication.py for why review stops at public.
+    q.status = status_after_publish(q)
     session.commit()
     return _author_out(q)
 

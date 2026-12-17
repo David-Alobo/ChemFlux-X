@@ -1,8 +1,32 @@
 import { useEffect, useState } from 'react';
 
 import { api, type ReviewItem } from '../api';
+import { QuestionReview } from './QuestionReview';
 import { routeHash } from '../route';
 import { decisionState, depictUrl, groupByQuestion, queueSummary, scoreLabel } from '../review';
+
+/**
+ * Everything waiting on this instructor's judgement, in one place.
+ *
+ * Two queues, because both are a second pair of eyes on somebody else's chemistry: other
+ * instructors' questions on their way into the shared bank, and structures students drew
+ * on this instructor's own questions.
+ */
+export function ReviewQueue() {
+  return (
+    <div className="review-queue">
+      <header className="editor-head">
+        <h1>Review</h1>
+        <a className="button" href={routeHash({ name: 'author-list' })}>
+          My questions
+        </a>
+      </header>
+
+      <QuestionReview />
+      <AttemptQueue />
+    </div>
+  );
+}
 
 /**
  * Structures students drew that fit the data but were not the expected answer.
@@ -11,7 +35,7 @@ import { decisionState, depictUrl, groupByQuestion, queueSummary, scoreLabel } f
  * This is where it arrives. Accepting one adds it to the question's accepted answers as a
  * new version, so the next student drawing it gets full marks.
  */
-export function ReviewQueue() {
+function AttemptQueue() {
   const [items, setItems] = useState<ReviewItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<number | null>(null);
@@ -44,14 +68,8 @@ export function ReviewQueue() {
   if (items === null) return <p className="muted">Loading the queue…</p>;
 
   return (
-    <div className="review-queue">
-      <header className="editor-head">
-        <h1>Review</h1>
-        <a className="button" href={routeHash({ name: 'author-list' })}>
-          My questions
-        </a>
-      </header>
-
+    <section className="attempt-review">
+      <h2>Structures students drew on your questions</h2>
       <p className="muted">{queueSummary(items)}</p>
       {outcome && <div className="banner notice">{outcome}</div>}
       {error && <div className="banner error">{error}</div>}
@@ -80,7 +98,7 @@ export function ReviewQueue() {
           </section>
         ))
       )}
-    </div>
+    </section>
   );
 }
 

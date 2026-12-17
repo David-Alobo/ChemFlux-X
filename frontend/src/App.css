@@ -163,6 +163,7 @@
 .badge.status { text-transform: uppercase; letter-spacing: 0.05em; font-size: 11px; }
 .badge.status.draft { background: var(--hover); color: var(--muted); }
 .badge.status.published { background: #e7f6ec; color: #1a7f37; }
+.badge.status.in_review { background: #fdf1e7; color: #7a4a00; }
 
 .question-rows { list-style: none; margin: 0 0 20px; padding: 0; }
 .question-rows li { display: flex; align-items: baseline; gap: 12px; padding: 8px 0; border-bottom: 1px solid var(--border); }
@@ -291,12 +292,196 @@ a.button, .editor-actions button, .spectra-manager button, .fragment .remove,
 .small {
   font-size: 12px;
 }
+/* --- questions awaiting a second pair of eyes ----------------------------------------- */
+.question-review {
+  margin-bottom: 32px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border);
+}
+.question-review h2,
+.attempt-review h2 {
+  font-size: 17px;
+  margin: 0 0 4px;
+}
+.review-question {
+  padding: 14px;
+  border: 1px solid var(--line, #d8dde2);
+  border-radius: 6px;
+  margin-bottom: 16px;
+}
+.review-question h3 {
+  font-size: 15px;
+  margin: 0;
+}
+.review-question header p {
+  margin: 2px 0 12px;
+}
+.review-question-body {
+  display: grid;
+  /* The prompt is what a student would read and the key is the answer to it, so they sit
+     side by side: a reviewer is judging one against the other, not reading them in turn. */
+  grid-template-columns: 1fr auto;
+  gap: 20px;
+  align-items: start;
+}
+.review-prompt :first-child { margin-top: 0; }
+.review-answers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.review-answers figure {
+  margin: 0;
+  text-align: center;
+}
+.review-answers img {
+  width: 240px;
+  height: 180px;
+  background: #fff;
+  border: 1px solid var(--line, #d8dde2);
+  border-radius: 4px;
+}
+.review-answers figcaption {
+  font-size: 12px;
+  word-break: break-all;
+  max-width: 240px;
+}
+.review-question textarea {
+  display: block;
+  width: 100%;
+  margin-top: 4px;
+}
+
+/* --- phones ---------------------------------------------------------------------------
+   The app is used on whatever a student or an instructor has to hand, so every screen has
+   to work at 390px. Two things break at that width without these rules: the header, whose
+   three items are wider than the viewport and push the page sideways, and the side-by-side
+   layouts, which have nowhere near the room for two columns. */
 @media (max-width: 720px) {
+  .topbar {
+    gap: 8px;
+    padding: 0 12px;
+  }
+  /* Decorative: the brand beside it already says what the app is, and it was costing three
+     wrapped lines of header. */
+  .tagline {
+    display: none;
+  }
+  .brand {
+    white-space: nowrap;
+  }
+  .topnav {
+    gap: 2px;
+  }
+  .topnav .whoami {
+    margin-left: 6px;
+    max-width: 96px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* One column, and the page scrolls rather than the panes: at 390px the 240px problem
+     list left a 145px strip for the spectra and the structure editor, which is not a
+     usable screen. The list becomes a short band above the work, capped so it cannot push
+     the question itself off the top. */
+  .app {
+    grid-template-columns: 1fr;
+    grid-template-rows: 52px auto;
+    height: auto;
+    min-height: 100vh;
+  }
+  .sidebar {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+    max-height: 26vh;
+    padding: 10px 8px;
+  }
+  .workspace {
+    padding: 14px 12px 32px;
+  }
+
+  /* The answer panel is editor | 320px feedback. At 390px the fixed column leaves the
+     editor nothing and overlaps it, so the Check button was drawn across Ketcher's
+     toolbar. Stack them: draw above, check and read the feedback below. */
+  .answer {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto auto;
+  }
+  .answer-editor {
+    border-right: none;
+    border-bottom: 1px solid var(--border);
+  }
+  .structure-editor {
+    height: 420px;
+  }
+  .answer-side {
+    padding: 12px;
+  }
+  .submit {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  .author-list,
+  .editor,
+  .review-queue {
+    padding: 14px 12px;
+  }
+
+  /* The editor is form | 380px validation panel. The fixed column wins at 390px, leaving
+     the form a few pixels wide: every label was wrapping to one word a line, under a
+     sticky panel floating over the top of it. */
+  .editor-body {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .validation {
+    position: static;
+  }
+  .editor-head {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+  .editor-actions {
+    flex-wrap: wrap;
+  }
+  .editor-actions button {
+    flex: 1 1 140px;
+    min-height: 40px;
+  }
+
   .review-item {
     grid-template-columns: 1fr;
   }
   .review-structure {
     width: 100%;
     height: auto;
+  }
+
+  .review-question {
+    padding: 12px 10px;
+  }
+  .review-question-body {
+    grid-template-columns: 1fr;
+  }
+  .review-answers img {
+    width: 100%;
+    height: auto;
+  }
+  .review-answers figure,
+  .review-answers figcaption {
+    max-width: 100%;
+    width: 100%;
+  }
+  /* Full-width stacked buttons: a decision that publishes to a shared bank should not be
+     taken with a thumb aimed at a 150px target beside its opposite. */
+  .review-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .review-actions button {
+    width: 100%;
+    min-height: 40px;
   }
 }
