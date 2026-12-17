@@ -122,17 +122,23 @@ message means. It is a transcript of a run, not a plan; `tools/moodle/` has the 
 
 ### Running it without a VLE
 
-`CHEMFLUX_DEV_LOGIN` is on by default and every request acts as one dev instructor, which is
-what makes the app usable with nothing attached. **It is also what makes it unsafe to expose**:
-anyone who can reach it is an instructor and can read every answer key. Turn it off and an
-unauthenticated request gets 401:
+`CHEMFLUX_DEV_LOGIN=true` makes every request act as one dev instructor, which is what makes
+the app usable with nothing attached. **It is also what makes it unsafe to expose**: anyone who
+can reach it is an instructor and can read every answer key. So it is **off unless you ask for
+it** — an insecure mode is opt-in, and a default that works is a default nobody replaces. Both
+`.env.example` files turn it on, because both describe a laptop.
+
+Off, an unauthenticated request gets 401 and a launch is the only way in. That needs a signing
+key, and there is no default one — a key committed to a public repository is a key everybody
+has. Unset, the API generates one per process, which is fine until you restart or run a second
+worker, so it refuses to serve in that state:
 
 ```bash
-CHEMFLUX_DEV_LOGIN=false CHEMFLUX_SESSION_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))")
+CHEMFLUX_SESSION_SECRET=$(python -c "import secrets; print(secrets.token_urlsafe(32))") \
+uv run uvicorn app.main:app --port 8000
 ```
 
-The API refuses to start with `dev_login` off while the session secret is still the shipped
-default, because anyone holding that value can forge a session as any user.
+With `dev_login` on it starts without one and logs a warning naming the risk, every time.
 
 ### Not yet
 
@@ -202,7 +208,7 @@ backend defaults to SQLite, and no `.env` is needed to get going.
 ```bash
 # backend
 cd backend
-cp .env.example .env            # optional; the defaults work without it
+cp .env.example .env            # needed: it turns dev_login on for local work
 uv sync                         # creates .venv from uv.lock
 uv run alembic upgrade head     # SQLite by default (backend/chemflux.db)
 uv run python -m app.seed       # adds the sample problem with simulated spectra
@@ -390,7 +396,7 @@ another host (see `frontend/.env.example`).
 - The built-in simulator is first-order only (Lorentzian lines, no roofing or strong coupling). It's for demo data; use real spectra for teaching where possible.
 - The frontend bundle is large (Ketcher's WebAssembly is inlined). Code-splitting the editor and viewer is a Phase 1 task.
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
-- **With `CHEMFLUX_DEV_LOGIN` on, which is the default, every request acts as one dev instructor** (`app/deps.py`). That is deliberate, so the app runs with no VLE attached, but it means anyone reaching it can read every answer key. Turn it off and set a session secret before students can open it.
+- **`CHEMFLUX_DEV_LOGIN=true` makes every request one dev instructor** (`app/deps.py`), so anyone reaching it reads every answer key. It is off by default and both `.env.example` files turn it on, so a local stack is open by design and nothing else is. If you copy an example file towards a deployment, that line is the one to delete.
 - **Only the launch half of LTI is built.** No grade reaches a gradebook: AGS passback is still to come, so scores live in this app's database and nowhere else.
 - **Platforms are registered from the command line** (`python -m app.register_platform`). There is no admin UI and no dynamic registration, so an administrator needs shell access to the backend.
 - **A new client ID strands everyone's history.** Local users are keyed on (platform registration, LTI `sub`), and a registration is one (issuer, client ID) pair. If an administrator deletes and recreates the tool in Moodle, Moodle mints a fresh client ID, so every returning student becomes a new local user with no attempts and, because the old row still holds the address, no email. Reconfigure the existing tool rather than replacing it; observed in verification, not yet handled.

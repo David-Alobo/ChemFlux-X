@@ -161,7 +161,9 @@ cd frontend && npm run dev    # :5173, proxies /api through to :8000
 ```
 
 `CHEMFLUX_TOOL_BASE_URL` is the Vite port, not uvicorn's: the browser only ever talks to
-:5173. Turn `dev_login` off for this. With it on, every request is an instructor whether the
+:5173. `dev_login` is off by default, which is what you want here and is why the line above
+spells it out rather than relying on it — a stray `backend/.env` from ordinary development
+turns it back on. With it on, every request is an instructor whether the
 launch worked or not, so you cannot tell a working launch from a broken one — which is the
 whole point of the exercise.
 
@@ -265,5 +267,5 @@ errors as they lay out into it. The app is usable; the editors are cramped.
 | `The launch token did not verify` | Moodle could not be reached at its `jwks_url`, or its key rotated and the fetch failed. Check the URL in `--list`. |
 | `This launch has expired or has already been used` | A reload of the launch POST. Open the activity again rather than refreshing — one state, one launch, by design. |
 | The app loads but is signed out | The session cookie is `SameSite=None; Secure`. On `localhost` a browser keeps it; anywhere else over plain `http` it will not. Serve both over https. |
-| Everyone is an instructor | `CHEMFLUX_DEV_LOGIN` is still on. |
+| Everyone is an instructor | `CHEMFLUX_DEV_LOGIN` is on, most likely from a `backend/.env` left over from ordinary development. It is off by default. |
 | A teacher's launch ends up at Moodle's `editmode.php` | A scripted client picking "the first form on the page". The teacher's activity page carries Moodle's edit-mode form first; match on the form that has `lti_message_hint`. |
