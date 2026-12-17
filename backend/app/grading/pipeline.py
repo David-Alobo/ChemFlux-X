@@ -4,7 +4,8 @@ Order of checks:
   1. parse / sanitise              -> invalid structures get feedback, score 0
   2. exact match (InChIKey)        -> full marks
   3. consistency with the data     -> partial credit with specific feedback
-       formula, 13C environments, 1H environments, MS molecular ion, required fragments
+       formula, 13C environments, 1H environments, required fragments
+       (the MS molecular ion is reported but carries no weight; see _consistency_checks)
   4. passes everything but is not the key -> flagged for instructor review
 """
 
@@ -62,6 +63,20 @@ def _accepted_inchikeys(accepted: tuple[str, ...], stereo: str) -> frozenset[str
 
 
 def grade(submission: str, key: AnswerKey) -> GradeResult:
+    """Score a submitted structure against a question's answer key.
+
+    An accepted answer scores 1.0. Anything else is scored on the consistency checks, as the
+    fraction of available weight it passed, times the key's partial_cap. Weight is normalised
+    over the checks that ran, so a key that records no 13C count does not quietly lose marks.
+
+    Args:
+        submission: The student's structure, as SMILES or a MOL block.
+        key: The question's answer key.
+
+    Returns:
+        The score, the checks behind it, and the feedback to show the student. An
+        unparseable submission scores 0.0 with the parse error as its only feedback.
+    """
     try:
         mol = chem.parse_structure(submission)
     except chem.StructureError as exc:
@@ -109,6 +124,18 @@ def grade(submission: str, key: AnswerKey) -> GradeResult:
 
 
 def _consistency_checks(mol, key: AnswerKey) -> list[Check]:
+    """Check a structure against each fact the answer key records about the data.
+
+    Only the checks the key has data for are returned, so grade() normalises over those.
+
+    Args:
+        mol: The student's parsed structure.
+        key: The question's answer key.
+
+    Returns:
+        One Check per fact, each with the weight it contributes and the feedback to show
+        when it fails. The molecular-ion check is always weight 0; see the note at it.
+    """
     w = key.weights
     checks: list[Check] = []
 
@@ -170,12 +197,19 @@ def _consistency_checks(mol, key: AnswerKey) -> list[Check]:
     if obs.ms_mz is not None:
         m = chem.monoisotopic_mass(mol)
         ok = abs(m - obs.ms_mz) <= obs.ms_tolerance
+        # Weight 0, on purpose, whatever the key says. The molecular ion is not independent
+        # evidence: validate_answer_key makes it an error for the stated m/z to disagree with
+        # the accepted answer's mass, and an error for an accepted answer's formula to differ
+        # from the key's, so in any question that can be published "right formula" entails
+        # "right mass". Scoring both paid twice for one deduction, and the formula is usually
+        # printed in the question stem anyway, so it is not even the student's deduction.
+        # The check still runs: a wrong formula earns a wrong mass, and saying so is useful.
         checks.append(
             Check(
                 id="ms",
                 label="Molecular ion",
                 passed=ok,
-                weight=w.get("ms", 0),
+                weight=0.0,
                 feedback=f"Your structure has mass {m:.1f}; the molecular ion is at "
                 f"m/z {obs.ms_mz:g}."
                 if not ok

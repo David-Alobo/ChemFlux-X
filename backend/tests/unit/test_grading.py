@@ -85,9 +85,60 @@ def test_isomer_with_matching_counts_gets_targeted_feedback():
 def test_partial_score_is_weighted_and_capped():
     r = grade(ESTER_ISOMER, KEY)
     w = KEY.weights
-    earned = w["formula"] + w["c13_signals"] + w["h1_signals"] + w["ms"] + w["fragments"] / 3
+    earned = w["formula"] + w["c13_signals"] + w["h1_signals"] + w["fragments"] / 3
     total = sum(w.values())
     assert r.score == pytest.approx(earned / total * KEY.partial_cap, abs=1e-4)
+
+
+# --- the molecular ion is reported, never scored -------------------------------------------
+
+
+class TestMolecularIonCarriesNoWeight:
+    """The MS check duplicates the formula check and must not be paid for separately.
+
+    validate_answer_key refuses a key whose m/z disagrees with the accepted answer's mass,
+    and refuses an accepted answer whose formula differs from the key's. Between them, any
+    publishable question has "right formula implies right mass", so weighting both gave two
+    rewards for one deduction - and the formula is usually printed in the question anyway.
+    """
+
+    def test_the_check_still_runs_and_still_explains_itself(self):
+        r = grade("CC(=O)c1ccccc1", KEY)  # acetophenone, C8H8O, M = 120
+        ms = next(c for c in r.checks if c.id == "ms")
+        assert not ms.passed
+        assert "m/z 150" in ms.feedback
+
+    def test_but_it_is_worth_nothing(self):
+        for smiles in (ESTER_ISOMER, META_ISOMER, "CC(=O)c1ccccc1", "CCCCCCCCC"):
+            ms = next(c for c in grade(smiles, KEY).checks if c.id == "ms")
+            assert ms.weight == 0.0, smiles
+
+    def test_the_default_key_no_longer_offers_an_ms_weight(self):
+        assert "ms" not in AnswerKey(accepted=[ANSWER], formula="C9H10O2").weights
+
+    def test_an_ms_weight_stored_on_an_older_key_is_ignored(self):
+        """Keys written before this change still carry "ms": 0.1 in their JSON."""
+        plain = AnswerKey(
+            accepted=[ANSWER],
+            formula="C9H10O2",
+            observed=ObservedData(c13_signals=7, ms_mz=150.0681),
+        )
+        legacy = plain.model_copy(
+            update={"weights": {**plain.weights, "ms": 0.9}},
+        )
+        assert grade(META_ISOMER, legacy).score == pytest.approx(grade(META_ISOMER, plain).score)
+
+    def test_mass_alone_earns_nothing_when_the_formula_is_wrong(self):
+        """C8H14O2 and C9H10O2 are 8 mDa apart: a nominal-mass key cannot tell them apart."""
+        key = AnswerKey(
+            accepted=[ANSWER],
+            formula="C9H10O2",
+            observed=ObservedData(ms_mz=150.0, ms_tolerance=0.5),
+        )
+        r = grade("CCCCCCC(=O)OC", key)  # methyl heptanoate, C8H16O2, M = 144 - fails both
+        by_id = {c.id: c for c in r.checks}
+        assert not by_id["formula"].passed
+        assert r.score == 0.0
 
 
 def test_meta_isomer_fails_symmetry_checks():
