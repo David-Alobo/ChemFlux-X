@@ -9,7 +9,7 @@ from sqlalchemy import select
 
 from app import storage
 from app.db import SessionLocal
-from app.deps import current_user
+from app.deps import dev_user
 from app.grading import validate_answer_key
 from app.models import Question, QuestionStatus, QuestionTag, QuestionVersion, Spectrum
 from app.samples import (
@@ -34,7 +34,7 @@ def seed() -> int:
             print(f"Sample question already present (id={existing}).")
             return existing
 
-        user = current_user(session)
+        user = dev_user(session)
         report = validate_answer_key(SAMPLE_ANSWER_KEY)
         assert report.ok, report.errors
 

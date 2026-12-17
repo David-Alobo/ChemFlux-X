@@ -4,7 +4,7 @@ from sqlalchemy import or_, select
 
 from app import storage
 from app.config import settings
-from app.deps import SessionDep, UserDep
+from app.deps import SessionDep, StaffDep, UserDep
 from app.grading import AnswerKey, ValidationReport, grade, validate_answer_key
 from app.models import (
     Attempt,
@@ -133,7 +133,7 @@ def get_question(question_id: int, session: SessionDep, user: UserDep):
 
 
 @router.get("/questions/{question_id}/author", response_model=QuestionAuthorOut)
-def get_question_for_author(question_id: int, session: SessionDep, user: UserDep):
+def get_question_for_author(question_id: int, session: SessionDep, user: StaffDep):
     q = _get_question(session, question_id)
     if q.author_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can see the answer key")
@@ -141,7 +141,7 @@ def get_question_for_author(question_id: int, session: SessionDep, user: UserDep
 
 
 @router.post("/questions", response_model=QuestionAuthorOut, status_code=201)
-def create_question(body: QuestionIn, session: SessionDep, user: UserDep):
+def create_question(body: QuestionIn, session: SessionDep, user: StaffDep):
     q = Question(author_id=user.id, visibility=body.visibility, licence=body.licence)
     q.tags = [QuestionTag(tag=t) for t in dict.fromkeys(body.tags)]
     session.add(q)
@@ -152,7 +152,7 @@ def create_question(body: QuestionIn, session: SessionDep, user: UserDep):
 
 
 @router.put("/questions/{question_id}", response_model=QuestionAuthorOut)
-def update_question(question_id: int, body: QuestionIn, session: SessionDep, user: UserDep):
+def update_question(question_id: int, body: QuestionIn, session: SessionDep, user: StaffDep):
     """Edits always create a new version; past attempts keep pointing at the old one.
 
     Spectra are carried over to the new version unless replaced via the upload endpoint.
@@ -202,7 +202,7 @@ def update_question(question_id: int, body: QuestionIn, session: SessionDep, use
 
 
 @router.post("/questions/{question_id}/publish", response_model=QuestionAuthorOut)
-def publish_question(question_id: int, session: SessionDep, user: UserDep):
+def publish_question(question_id: int, session: SessionDep, user: StaffDep):
     q = _get_question(session, question_id)
     if q.author_id != user.id:
         raise HTTPException(status.HTTP_403_FORBIDDEN, "Only the author can publish")
@@ -234,7 +234,7 @@ def validate_key(key: AnswerKey):
 async def upload_spectrum(
     question_id: int,
     session: SessionDep,
-    user: UserDep,
+    user: StaffDep,
     file: UploadFile = File(...),
     kind: SpectrumKind = Form(...),
     is_simulated: bool = Form(False),

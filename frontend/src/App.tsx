@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import Markdown from 'react-markdown';
 import type { Ketcher } from 'ketcher-core';
 
-import { api, type AttemptResult, type Question, type QuestionSummary } from './api';
+import { api, type AttemptResult, type Me, type Question, type QuestionSummary } from './api';
+import { accessFor, mayAuthor, refusalFor } from './access';
 import { Feedback } from './components/Feedback';
 import { SpectraViewer } from './components/SpectraViewer';
 import { StructureEditor } from './components/StructureEditor';
@@ -16,6 +17,24 @@ import './App.css';
 /** Picks the screen from the URL hash. See src/route.ts for why there is no router. */
 export default function App() {
   const route = useRoute();
+  const [me, setMe] = useState<Me | null>(null);
+  const [identifying, setIdentifying] = useState(true);
+
+  // Who is asking. A failure is not an error worth showing: it means "not signed in", and
+  // accessFor treats that as no authoring rather than as a broken page.
+  useEffect(() => {
+    let live = true;
+    api
+      .getMe()
+      .then((who) => live && setMe(who))
+      .catch(() => live && setMe(null))
+      .finally(() => live && setIdentifying(false));
+    return () => {
+      live = false;
+    };
+  }, []);
+
+  const access = accessFor(route, me, identifying);
 
   return (
     <div className="app">
@@ -24,14 +43,19 @@ export default function App() {
         <span className="tagline">Structure elucidation practice</span>
         <nav className="topnav">
           <a href={routeHash({ name: 'solve', questionId: null })}>Solve</a>
-          <a href={routeHash({ name: 'author-list' })}>Author</a>
+          {mayAuthor(me) && <a href={routeHash({ name: 'author-list' })}>Author</a>}
+          {me && <span className="whoami">{me.display_name}</span>}
         </nav>
       </header>
 
       {route.name === 'solve' && <SolveView initialId={route.questionId} />}
-      {route.name === 'author-list' && <AuthorList />}
-      {route.name === 'author-new' && <QuestionEditor questionId={null} />}
-      {route.name === 'author-edit' && <QuestionEditor questionId={route.questionId} />}
+      {access === 'wait' && <p className="muted placeholder">One moment…</p>}
+      {access === 'refuse' && <p className="banner error placeholder">{refusalFor(me)}</p>}
+      {access === 'allow' && route.name === 'author-list' && <AuthorList />}
+      {access === 'allow' && route.name === 'author-new' && <QuestionEditor questionId={null} />}
+      {access === 'allow' && route.name === 'author-edit' && (
+        <QuestionEditor questionId={route.questionId} />
+      )}
     </div>
   );
 }

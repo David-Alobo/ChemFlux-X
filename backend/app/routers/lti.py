@@ -1,0 +1,260 @@
+"""The two endpoints a platform talks to: OIDC login initiation, then the launch itself.
+
+The flow, as the browser sees it:
+
+  1. A student clicks the activity in Moodle. Moodle POSTs (or GETs) /api/lti/login with
+     iss, client_id, login_hint and target_link_uri.
+  2. This tool records a state and a nonce and redirects the browser to the platform's
+     authentication endpoint.
+  3. The platform authenticates the user and POSTs an id_token back to /api/lti/launch,
+     with the state from step 2.
+  4. The token is verified (app.lti.launch), the user is mapped to a local row, a session
+     cookie is set, and the browser is redirected into the app.
+"""
+
+import secrets
+from datetime import UTC, datetime, timedelta
+from urllib.parse import urlencode
+
+from fastapi import APIRouter, Form, HTTPException, Request, Response, status
+from fastapi.responses import RedirectResponse
+from sqlalchemy.orm import Session
+
+from app.config import settings
+from app.deps import SessionDep
+from app.lti import identity_from, verify_launch
+from app.lti.claims import LaunchIdentity
+from app.lti.launch import LaunchError
+from app.lti.session import SessionClaims, issue
+from app.models import Course, Enrolment, LtiLogin, LtiPlatform, LtiUserMap, User
+
+router = APIRouter(prefix="/api/lti", tags=["lti"])
+
+
+def _redirect_uri() -> str:
+    """The launch URL registered with the platform.
+
+    Returns:
+        settings.tool_base_url with the launch path appended, no trailing slash doubled.
+    """
+    return f"{settings.tool_base_url.rstrip('/')}/api/lti/launch"
+
+
+def _sweep(session: Session) -> None:
+    """Delete logins that were started and never completed.
+
+    Args:
+        session: Database session.
+    """
+    cutoff = datetime.now(UTC) - timedelta(seconds=settings.lti_login_ttl_s)
+    session.query(LtiLogin).filter(LtiLogin.created_at < cutoff).delete()
+
+
+@router.api_route("/login", methods=["GET", "POST"], include_in_schema=False)
+async def login(request: Request, session: SessionDep) -> RedirectResponse:
+    """Start an OIDC login: record a state and nonce, then bounce to the platform.
+
+    The platform sends this as a form POST, or as a GET with the same parameters; both are
+    accepted because platforms differ and the spec allows either.
+
+    Args:
+        request: The incoming request, read for form or query parameters.
+        session: Database session.
+
+    Returns:
+        A redirect to the platform's authentication endpoint.
+
+    Raises:
+        HTTPException: 400 when the request names no issuer, or an issuer with no
+            registration here.
+    """
+    form = dict(await request.form()) if request.method == "POST" else {}
+    params = {**request.query_params, **form}
+
+    issuer = str(params.get("iss") or "")
+    client_id = str(params.get("client_id") or "")
+    if not issuer:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, "The login request names no issuer.")
+
+    query = session.query(LtiPlatform).filter_by(issuer=issuer)
+    if client_id:
+        query = query.filter_by(client_id=client_id)
+    platforms = query.all()
+    if not platforms:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, f"No platform is registered for issuer {issuer!r}."
+        )
+    if len(platforms) > 1:
+        # Several tool registrations on one platform; the platform must say which.
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            f"Issuer {issuer!r} has several registrations here; the login must send client_id.",
+        )
+    platform = platforms[0]
+
+    _sweep(session)
+    login_row = LtiLogin(
+        state=secrets.token_urlsafe(32),
+        nonce=secrets.token_urlsafe(32),
+        platform_id=platform.id,
+        target_link_uri=str(params.get("target_link_uri") or ""),
+    )
+    session.add(login_row)
+    session.commit()
+
+    authorise = {
+        "scope": "openid",
+        "response_type": "id_token",
+        "response_mode": "form_post",
+        "prompt": "none",
+        "client_id": platform.client_id,
+        "redirect_uri": _redirect_uri(),
+        "state": login_row.state,
+        "nonce": login_row.nonce,
+        "login_hint": str(params.get("login_hint") or ""),
+    }
+    if message_hint := params.get("lti_message_hint"):
+        authorise["lti_message_hint"] = str(message_hint)
+
+    separator = "&" if "?" in platform.auth_login_url else "?"
+    return RedirectResponse(
+        f"{platform.auth_login_url}{separator}{urlencode(authorise)}",
+        status_code=status.HTTP_302_FOUND,
+    )
+
+
+@router.post("/launch", include_in_schema=False)
+def launch(
+    session: SessionDep,
+    id_token: str = Form(...),
+    state: str = Form(...),
+) -> Response:
+    """Verify a launch, map the user, set the session cookie and enter the app.
+
+    Args:
+        session: Database session.
+        id_token: The signed launch JWT from the platform.
+        state: The state this tool generated at /login.
+
+    Returns:
+        A redirect into the app, carrying the session cookie.
+
+    Raises:
+        HTTPException: 400 when the state is unknown or expired, or the token fails any
+            check in app.lti.launch.
+    """
+    login_row = session.get(LtiLogin, state)
+    if login_row is None:
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST,
+            "This launch has expired or has already been used. Open the activity again.",
+        )
+    age = datetime.now(UTC) - login_row.created_at.replace(tzinfo=UTC)
+    nonce = login_row.nonce
+    # Consume the login whatever happens next: one state, one launch.
+    session.delete(login_row)
+    session.commit()
+
+    if age > timedelta(seconds=settings.lti_login_ttl_s):
+        raise HTTPException(
+            status.HTTP_400_BAD_REQUEST, "This launch took too long. Open the activity again."
+        )
+
+    try:
+        platform, token = verify_launch(session, id_token, nonce)
+    except LaunchError as exc:
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(exc)) from exc
+
+    identity = identity_from(token)
+    user = _map_user(session, platform, identity)
+    context_id = _enrol(session, user, identity)
+    session.commit()
+
+    target = identity.target_link_uri or settings.tool_base_url
+    response = RedirectResponse(target, status_code=status.HTTP_303_SEE_OTHER)
+    response.set_cookie(
+        settings.session_cookie,
+        issue(
+            SessionClaims(
+                user_id=user.id,
+                role=identity.role,
+                platform_id=platform.id,
+                context_id=context_id,
+            )
+        ),
+        max_age=settings.session_max_age_s,
+        httponly=True,
+        secure=True,
+        samesite="none",  # the app runs inside the platform's iframe
+        path="/",
+    )
+    return response
+
+
+def _map_user(session: Session, platform: LtiPlatform, identity: LaunchIdentity) -> User:
+    """Find or create the local user a launch's subject refers to.
+
+    The platform's `sub` is the identity, not the email: an email can change, be absent
+    under a privacy setting, or be shared by test accounts. The email is stored when the
+    platform sends one and no other user already holds it.
+
+    Args:
+        session: Database session.
+        platform: The platform the launch came from.
+        identity: The verified launch identity.
+
+    Returns:
+        The local user row.
+    """
+    mapping = (
+        session.query(LtiUserMap)
+        .filter_by(platform_id=platform.id, lti_sub=identity.subject)
+        .one_or_none()
+    )
+    if mapping is not None:
+        user = session.get(User, mapping.user_id)
+        if user is not None:
+            user.display_name = identity.display_name
+            return user
+        # The user was deleted but the mapping outlived it; start again.
+        session.delete(mapping)
+
+    user = User(email=None, display_name=identity.display_name)
+    session.add(user)
+    session.flush()
+    session.add(LtiUserMap(platform_id=platform.id, lti_sub=identity.subject, user_id=user.id))
+    if identity.email:
+        taken = session.query(User).filter_by(email=identity.email).one_or_none()
+        if taken is None:
+            user.email = identity.email
+    return user
+
+
+def _enrol(session: Session, user: User, identity: LaunchIdentity) -> str | None:
+    """Make sure the launch's course exists and the user is in it with the launch's role.
+
+    Args:
+        session: Database session.
+        user: The launching user.
+        identity: The verified launch identity.
+
+    Returns:
+        The LTI context id, or None when the launch carried no context.
+    """
+    if not identity.context_id:
+        return None
+    course = session.query(Course).filter_by(lti_context_id=identity.context_id).one_or_none()
+    if course is None:
+        course = Course(
+            title=identity.context_title or "Course",
+            lti_context_id=identity.context_id,
+        )
+        session.add(course)
+        session.flush()
+
+    enrolment = session.get(Enrolment, {"course_id": course.id, "user_id": user.id})
+    if enrolment is None:
+        session.add(Enrolment(course_id=course.id, user_id=user.id, role=identity.role))
+    else:
+        enrolment.role = identity.role
+    return identity.context_id

@@ -31,6 +31,16 @@ export interface Question extends QuestionSummary {
   spectra: Spectrum[];
 }
 
+/** Who the browser is talking as. See GET /api/me. */
+export interface Me {
+  user_id: number;
+  display_name: string;
+  role: 'student' | 'instructor' | 'reviewer' | 'admin';
+  is_staff: boolean;
+  /** True when this session came from a real LTI launch, false for the dev fallback. */
+  launched: boolean;
+}
+
 export interface Check {
   id: string;
   label: string;
@@ -113,6 +123,9 @@ async function fail(res: Response): Promise<never> {
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(`${API_URL}${path}`, {
     ...init,
+    // The session an LTI launch sets is a cookie. Same-origin requests would send it
+    // anyway; this is for the VITE_API_URL case, where the API is on another host.
+    credentials: 'include',
     headers: { 'Content-Type': 'application/json', ...init?.headers },
   });
   if (!res.ok) await fail(res);
@@ -120,6 +133,7 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 }
 
 export const api = {
+  getMe: () => request<Me>('/api/me'),
   listQuestions: () => request<QuestionSummary[]>('/api/questions'),
   getQuestion: (id: number) => request<Question>(`/api/questions/${id}`),
   submitAttempt: (id: number, structure: string, hintsUsed = 0) =>
