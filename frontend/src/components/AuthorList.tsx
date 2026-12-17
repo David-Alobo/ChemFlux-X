@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 
 import { api, type QuestionSummary } from '../api';
+import { groupByStatus } from '../questions';
 import { routeHash } from '../route';
 
 /**
@@ -17,8 +18,7 @@ export function AuthorList() {
     api.listQuestions().then(setQuestions).catch((e: Error) => setError(e.message));
   }, []);
 
-  const drafts = questions.filter((q) => q.status === 'draft');
-  const published = questions.filter((q) => q.status !== 'draft');
+  const { drafts, inReview, published } = groupByStatus(questions);
 
   return (
     <div className="author-list">
@@ -35,6 +35,15 @@ export function AuthorList() {
       {error && <div className="banner error">{error}</div>}
 
       <Section title="Drafts" questions={drafts} empty="No drafts." />
+      {inReview.length > 0 && (
+        <Section
+          title="Awaiting review"
+          questions={inReview}
+          empty=""
+          note="Published to the shared bank. Another instructor has to look these over before
+            anyone can find them."
+        />
+      )}
       <Section title="Published" questions={published} empty="Nothing published yet." />
     </div>
   );
@@ -44,14 +53,17 @@ function Section({
   title,
   questions,
   empty,
+  note = '',
 }: {
   title: string;
   questions: QuestionSummary[];
   empty: string;
+  note?: string;
 }) {
   return (
     <section>
       <h2>{title}</h2>
+      {note && <p className="muted">{note}</p>}
       {questions.length === 0 ? (
         <p className="muted">{empty}</p>
       ) : (

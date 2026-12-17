@@ -31,12 +31,17 @@ KEY = {
 
 @pytest.fixture()
 def question(client):
-    """A published question whose key cannot distinguish the two esters."""
+    """A published question whose key cannot distinguish the two esters.
+
+    Shared with a course rather than publicly, because public publishing goes to peer
+    review first and these tests are about attempts, not about that. Access does not
+    depend on visibility either way; see app/visibility.py.
+    """
     made = client.post(
         "/api/questions",
         json={
             "title": "Unknown ester: C4H8O2",
-            "visibility": "public",
+            "visibility": "course",
             "payload": {"formula": "C4H8O2"},
             "answer_key": KEY,
         },

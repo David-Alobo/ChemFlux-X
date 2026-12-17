@@ -96,7 +96,13 @@ class TestBankVisibility:
         assert qid not in listed
 
     def test_a_public_question_is(self, client, as_user):
+        """Public is the one visibility that goes to a second instructor first, so it
+        reaches the bank only once approved. See tests/integration/test_question_review.py.
+        """
         qid = self._publish(client, "public")
+        as_user("Reviewer")
+        approved = client.post(f"/api/review/questions/{qid}", json={"approve": True})
+        assert approved.status_code == 200, approved.text
         as_user("Stranger")
         listed = {q["id"] for q in client.get("/api/questions").json()}
         assert qid in listed

@@ -6,7 +6,6 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import storage
-from app.config import settings
 from app.deps import Principal, PrincipalDep, SessionDep, StaffDep, UserDep
 from app.grading import AnswerKey, ValidationReport, chem, grade, validate_answer_key
 from app.lti.ags import AgsError, post_score
@@ -21,6 +20,7 @@ from app.models import (
     Spectrum,
     SpectrumKind,
 )
+from app.publication import status_after_publish
 from app.schemas import (
     AttemptIn,
     AttemptOut,
@@ -29,6 +29,7 @@ from app.schemas import (
     QuestionOut,
     QuestionSummary,
     SpectrumOut,
+    spectrum_out,
 )
 from app.visibility import discoverable
 
@@ -54,18 +55,6 @@ def _can_view(q: Question, user) -> bool:
     return q.status == QuestionStatus.published or q.author_id == user.id
 
 
-def _spectrum_out(s: Spectrum) -> SpectrumOut:
-    return SpectrumOut(
-        id=s.id,
-        kind=s.kind,
-        filename=s.filename,
-        url=f"{settings.public_base_url}/api/spectra/{s.id}/file",
-        is_simulated=s.is_simulated,
-        source=s.source,
-        meta=s.meta or {},
-    )
-
-
 def _question_out(q: Question) -> dict:
     v = q.current_version
     return dict(
@@ -78,7 +67,7 @@ def _question_out(q: Question) -> dict:
         version_id=v.id,
         prompt_md=v.prompt_md,
         payload=v.payload,
-        spectra=[_spectrum_out(s) for s in v.spectra],
+        spectra=[spectrum_out(s) for s in v.spectra],
     )
 
 
@@ -225,8 +214,10 @@ def publish_question(question_id: int, session: SessionDep, user: StaffDep):
             status.HTTP_422_UNPROCESSABLE_CONTENT,
             {"message": "Answer key failed validation", "errors": report.errors},
         )
-    # TODO(phase 3): public questions go to the review queue (in_review) instead.
-    q.status = QuestionStatus.published
+    # A public question enters the shared bank, where people who cannot see the answer key
+    # will find and set it, so it goes to another instructor first. Anything narrower
+    # publishes outright. See app/publication.py for why review stops at public.
+    q.status = status_after_publish(q)
     session.commit()
     return _author_out(q)
 
@@ -274,7 +265,7 @@ async def upload_spectrum(
     )
     session.add(s)
     session.commit()
-    return _spectrum_out(s)
+    return spectrum_out(s)
 
 
 @router.get("/spectra/{spectrum_id}/file")

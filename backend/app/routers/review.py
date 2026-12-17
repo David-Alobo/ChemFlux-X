@@ -16,14 +16,18 @@ the mark here would leave the app and the gradebook disagreeing with nobody told
 response says so instead, and the instructor adjusts the mark in the VLE where it lives.
 """
 
+from typing import Any
+
 from fastapi import APIRouter, HTTPException, status
 from pydantic import BaseModel, Field
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.deps import SessionDep, StaffDep
-from app.grading import AnswerKey, chem, validate_answer_key
-from app.models import Attempt, Question, QuestionVersion, User
+from app.grading import AnswerKey, ValidationReport, chem, validate_answer_key
+from app.models import Attempt, Question, QuestionStatus, QuestionVersion, User
+from app.publication import can_review
+from app.schemas import SpectrumOut, spectrum_out
 
 router = APIRouter(prefix="/api", tags=["review"])
 
@@ -236,3 +240,137 @@ def decide(attempt_id: int, body: ReviewDecision, session: SessionDep, user: Sta
             "there if you want to."
         ),
     )
+
+
+# --- questions awaiting a second pair of eyes -------------------------------------------------
+
+
+class QuestionReviewItem(BaseModel):
+    """A question whose author has published it to the shared bank, awaiting review.
+
+    Carries the spectra and the whole validation report, not a summary of them. The
+    reviewer is being asked whether the question is answerable from the data given, and
+    that question cannot be answered without the data: they cannot open the question
+    itself, because it is not published and the question endpoints refuse it to everyone
+    but its author.
+    """
+
+    question_id: int
+    title: str
+    prompt_md: str
+    payload: dict[str, Any]
+    version_no: int
+    author_name: str
+    formula: str
+    accepted: list[str]
+    validation_report: ValidationReport
+    spectra: list[SpectrumOut]
+
+
+class QuestionReviewDecision(BaseModel):
+    """Approve the question, or send it back to its author."""
+
+    approve: bool
+    note: str = ""
+
+
+class QuestionReviewOutcome(BaseModel):
+    """What the decision did to the question."""
+
+    question_id: int
+    status: str
+    message: str
+
+
+@router.get("/review/questions", response_model=list[QuestionReviewItem])
+def list_question_review_queue(session: SessionDep, user: StaffDep):
+    """Public questions waiting for a reviewer, excluding this user's own.
+
+    An author never sees their own question here: a second pair of eyes is the entire
+    point, so there is nothing for them to do with it.
+
+    Args:
+        session: Database session.
+        user: The signed-in instructor.
+
+    Returns:
+        The queue, oldest first.
+    """
+    stmt = (
+        select(Question)
+        .where(
+            Question.status == QuestionStatus.in_review,
+            Question.author_id != user.id,
+            Question.current_version_id.is_not(None),
+        )
+        .order_by(Question.id)
+    )
+    items = []
+    for question in session.scalars(stmt):
+        version = question.current_version
+        key = AnswerKey.model_validate(version.answer_key)
+        author = session.get(User, question.author_id)
+        items.append(
+            QuestionReviewItem(
+                question_id=question.id,
+                title=version.title,
+                prompt_md=version.prompt_md,
+                payload=version.payload or {},
+                version_no=version.version_no,
+                author_name=author.display_name if author else "Unknown",
+                formula=key.formula,
+                accepted=key.accepted,
+                validation_report=ValidationReport.model_validate(
+                    version.validation_report or {"ok": False, "errors": [], "warnings": []}
+                ),
+                spectra=[spectrum_out(s) for s in version.spectra],
+            )
+        )
+    return items
+
+
+@router.post("/review/questions/{question_id}", response_model=QuestionReviewOutcome)
+def decide_question(
+    question_id: int,
+    body: QuestionReviewDecision,
+    session: SessionDep,
+    user: StaffDep,
+):
+    """Approve a question into the shared bank, or send it back to its author.
+
+    Sending back returns it to ``draft``, which is the only state its author can edit from.
+    The note is the reviewer's reason; it is returned to the caller and shown to the author
+    in the outcome rather than stored, because a question sent back is expected to be
+    edited and republished rather than argued with.
+
+    Args:
+        question_id: The question being decided.
+        body: Approve or send back, with an optional note.
+        session: Database session.
+        user: The signed-in instructor; may not be the author.
+
+    Returns:
+        The question's new status.
+
+    Raises:
+        HTTPException: 404 if it is not awaiting review, 403 if the caller wrote it.
+    """
+    question = session.get(Question, question_id)
+    if question is None or question.status != QuestionStatus.in_review:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "No question awaiting review")
+    if not can_review(question, user):
+        raise HTTPException(
+            status.HTTP_403_FORBIDDEN,
+            "A question needs a second pair of eyes: its author cannot review it",
+        )
+
+    if body.approve:
+        question.status = QuestionStatus.published
+        message = "Approved and published to the shared bank."
+    else:
+        question.status = QuestionStatus.draft
+        message = "Sent back to the author as a draft."
+        if body.note:
+            message = f"{message} Note: {body.note}"
+    session.commit()
+    return QuestionReviewOutcome(question_id=question.id, status=question.status, message=message)

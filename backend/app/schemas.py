@@ -2,7 +2,9 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from app.config import settings
 from app.grading import AnswerKey, Check, ValidationReport
+from app.models import Spectrum
 
 
 class SpectrumOut(BaseModel):
@@ -13,6 +15,29 @@ class SpectrumOut(BaseModel):
     is_simulated: bool
     source: str | None = None
     meta: dict[str, Any] = {}
+
+
+def spectrum_out(s: Spectrum) -> SpectrumOut:
+    """Present a stored spectrum, with the URL its file is served from.
+
+    Lives here rather than in a router because both the question endpoints and the review
+    queue hand spectra to the same viewer, and they must describe them identically.
+
+    Args:
+        s: The stored spectrum.
+
+    Returns:
+        The spectrum as the API gives it.
+    """
+    return SpectrumOut(
+        id=s.id,
+        kind=s.kind,
+        filename=s.filename,
+        url=f"{settings.public_base_url}/api/spectra/{s.id}/file",
+        is_simulated=s.is_simulated,
+        source=s.source,
+        meta=s.meta or {},
+    )
 
 
 class QuestionSummary(BaseModel):

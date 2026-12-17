@@ -22,6 +22,7 @@ import {
   updateFragment,
   weightTotal,
 } from '../answerKey';
+import { statusExplanation, statusLabel } from '../questions';
 import { routeHash } from '../route';
 import { SpectraManager } from './SpectraManager';
 import { ValidationPanel } from './ValidationPanel';
@@ -155,12 +156,15 @@ export function QuestionEditor({ questionId }: { questionId: number | null }) {
     <div className="editor">
       <header className="editor-head">
         <h1>{questionId == null ? 'New question' : draft.title || 'Untitled question'}</h1>
-        <span className={`badge status ${status}`}>{status}</span>
+        <span className={`badge status ${status}`}>{statusLabel(status)}</span>
         <a href={routeHash({ name: 'author-list' })}>Back to my questions</a>
       </header>
 
       {error && <div className="banner error">{error}</div>}
       {notice && <div className="banner notice">{notice}</div>}
+      {statusExplanation(status) && (
+        <div className="banner notice">{statusExplanation(status)}</div>
+      )}
 
       <div className="editor-body">
         <section className="editor-form">
