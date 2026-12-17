@@ -166,6 +166,12 @@ def main() -> int:
     parser.add_argument("--user", default="student1")
     parser.add_argument("--password", default="Password1!")
     parser.add_argument(
+        "--structure",
+        default="CCO",
+        help="The SMILES to submit in step 10. Any answer produces a score, right or wrong, "
+        "and the score is what gets passed back.",
+    )
+    parser.add_argument(
         "--cmid",
         default=None,
         help="Course module id of the External tool activity. Given, it skips the search "
@@ -280,9 +286,17 @@ def main() -> int:
     step(8, "What Moodle actually claimed")
     claims = claims_of(fields["id_token"])
     interesting = ("iss", "aud", "sub", "name", "email", "nonce")
+    prefixes = (
+        "https://purl.imsglobal.org/spec/lti/claim/",
+        # The AGS endpoint claim, which is what grade passback needs. It is absent unless
+        # the activity itself has grades switched on.
+        "https://purl.imsglobal.org/spec/lti-ags/claim/",
+    )
     for key in sorted(claims):
-        if key.startswith("https://purl.imsglobal.org/spec/lti/claim/") or key in interesting:
-            print(f"    {key.rsplit('/', 1)[-1]}: {json.dumps(claims[key])[:200]}")
+        if key.startswith(prefixes) or key in interesting:
+            print(f"    {key.rsplit('/', 1)[-1]}: {json.dumps(claims[key])[:300]}")
+    if not any(key.startswith(prefixes[1]) for key in claims):
+        print("    (no AGS claim: the activity has grades off, so no score can be posted)")
 
     step(9, "The instructor gate: POST /api/questions")
     created = httpx.post(
@@ -297,6 +311,33 @@ def main() -> int:
     verdict = {403: "refused", 422: "allowed through (body rejected, as intended)"}
     print(f"    {created.status_code} {verdict.get(created.status_code, 'unexpected')}")
     print(f"    {created.text[:200]}")
+
+    step(10, "Grade passback: submit an attempt and see if the score reaches Moodle")
+    questions = httpx.get(f"{args.tool}/api/questions", cookies=jar, timeout=30.0)
+    if questions.status_code != 200 or not questions.json():
+        print("    skipped: no question to answer", file=sys.stderr)
+        return 0
+    question_id = questions.json()[0]["id"]
+    answer = httpx.post(
+        f"{args.tool}/api/questions/{question_id}/attempts",
+        cookies=jar,
+        json={"structure": args.structure},
+        timeout=60.0,
+    )
+    print(f"    POST attempt on question {question_id}: {answer.status_code}")
+    if answer.status_code != 200:
+        print(f"    FAILED: {answer.text[:400]}", file=sys.stderr)
+        return 1
+    result = answer.json()
+    reported = result.get("grade_reported")
+    said = {
+        True: "yes, the platform accepted it",
+        False: "NO, the platform refused it",
+        None: "no gradebook to post to (dev login, grades off, or an instructor)",
+    }
+    print(f"    score {result['score']}  grade_reported: {said[reported]}")
+    if reported is False:
+        return 1
 
     print("\nLAUNCH OK")
     return 0

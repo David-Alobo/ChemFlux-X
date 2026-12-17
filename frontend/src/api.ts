@@ -57,6 +57,10 @@ export interface AttemptResult {
   canonical_smiles: string | null;
   feedback: string[];
   checks: Check[];
+  // Whether the score reached the VLE's gradebook. null means there was none to reach: the
+  // app opened outside a VLE, or the activity does not accept grades. Only false is worth
+  // saying out loud, and it has to be said: a student who is told nothing assumes it landed.
+  grade_reported?: boolean | null;
 }
 
 // --- authoring -------------------------------------------------------------------------------

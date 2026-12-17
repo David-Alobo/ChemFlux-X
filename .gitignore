@@ -9,6 +9,10 @@ backend/chemflux.db
 backend/storage/
 .env
 
+# The tool's own LTI signing key. Generate one per deployment; never commit one.
+*.pem
+*.key
+
 # Node
 node_modules/
 frontend/dist/

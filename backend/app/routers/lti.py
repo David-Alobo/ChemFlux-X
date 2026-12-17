@@ -23,12 +23,36 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.deps import SessionDep
 from app.lti import identity_from, verify_launch
-from app.lti.claims import LaunchIdentity
+from app.lti.claims import SCORE_SCOPE, LaunchIdentity
 from app.lti.launch import LaunchError
 from app.lti.session import SessionClaims, issue
-from app.models import Course, Enrolment, LtiLogin, LtiPlatform, LtiUserMap, User
+from app.lti.toolkey import public_jwks
+from app.models import (
+    Course,
+    Enrolment,
+    LtiDeployment,
+    LtiLogin,
+    LtiPlatform,
+    LtiResourceLink,
+    LtiUserMap,
+    User,
+)
 
 router = APIRouter(prefix="/api/lti", tags=["lti"])
+
+
+@router.get("/jwks")
+def jwks() -> dict:
+    """This tool's public keys, for a platform to verify what we signed.
+
+    Registered with the platform as the tool's keyset URL. A platform reads it when it
+    checks a grade we posted. Nothing in a launch needs it, which is why launches worked
+    for a whole slice while this endpoint returned 404.
+
+    Returns:
+        A JWKS document, empty when no tool key is configured.
+    """
+    return public_jwks()
 
 
 def _redirect_uri() -> str:
@@ -168,6 +192,7 @@ def launch(
     identity = identity_from(token)
     user = _map_user(session, platform, identity)
     context_id = _enrol(session, user, identity)
+    link = _record_link(session, platform, identity)
     session.commit()
 
     target = identity.target_link_uri or settings.tool_base_url
@@ -180,6 +205,7 @@ def launch(
                 role=identity.role,
                 platform_id=platform.id,
                 context_id=context_id,
+                resource_link_id=link.id if link else None,
             )
         ),
         max_age=settings.session_max_age_s,
@@ -228,6 +254,56 @@ def _map_user(session: Session, platform: LtiPlatform, identity: LaunchIdentity)
         if taken is None:
             user.email = identity.email
     return user
+
+
+def _record_link(
+    session: Session, platform: LtiPlatform, identity: LaunchIdentity
+) -> LtiResourceLink | None:
+    """Remember the resource link this launch came through, and where to post its score.
+
+    The line item URL is re-read on every launch rather than only when the row is created.
+    A platform may move it, and an activity that had grades switched on after the first
+    launch would otherwise keep a row that says there is no gradebook column.
+
+    Args:
+        session: Database session.
+        platform: The platform the launch came from.
+        identity: The verified launch identity.
+
+    Returns:
+        The resource link row, or None when the launch named no resource link.
+    """
+    if not identity.resource_link_id:
+        return None
+
+    deployment = (
+        session.query(LtiDeployment)
+        .filter_by(platform_id=platform.id, deployment_id=identity.deployment_id)
+        .one_or_none()
+    )
+    if deployment is None:
+        deployment = LtiDeployment(platform_id=platform.id, deployment_id=identity.deployment_id)
+        session.add(deployment)
+        session.flush()
+
+    link = (
+        session.query(LtiResourceLink)
+        .filter_by(deployment_id=deployment.id, resource_link_id=identity.resource_link_id)
+        .one_or_none()
+    )
+    if link is None:
+        link = LtiResourceLink(
+            deployment_id=deployment.id, resource_link_id=identity.resource_link_id
+        )
+        session.add(link)
+
+    # Only when the platform offered the scope that lets us use it; a line item URL we may
+    # not post to is worse than none, because it looks like grade passback should work.
+    link.ags_lineitem_url = (
+        identity.ags_lineitem_url if SCORE_SCOPE in identity.ags_scopes else None
+    )
+    session.flush()
+    return link
 
 
 def _enrol(session: Session, user: User, identity: LaunchIdentity) -> str | None:

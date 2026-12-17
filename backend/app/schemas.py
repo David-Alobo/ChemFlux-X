@@ -64,3 +64,8 @@ class AttemptOut(BaseModel):
     canonical_smiles: str | None
     feedback: list[str]
     checks: list[Check]
+    # Whether the score reached the platform's gradebook. None means there was none to
+    # reach: a dev login, or an activity launched without grades switched on. False means
+    # the platform was asked and said no, which the page should not hide from a student
+    # who will otherwise think their mark is recorded.
+    grade_reported: bool | None = None

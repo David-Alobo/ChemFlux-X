@@ -140,10 +140,43 @@ uv run uvicorn app.main:app --port 8000
 
 With `dev_login` on it starts without one and logs a warning naming the risk, every time.
 
+### Sending a mark back (AGS)
+
+When the activity accepts grades, a student's score goes to the VLE's gradebook as well as
+this app's database. Moodle says where in the launch, as an
+`lti-ags/claim/endpoint` claim carrying a line item URL; the tool stores that against the
+resource link and posts a Score to it after each attempt.
+
+Asking for the access token means signing a JWT with a key of this tool's own, so grade
+passback -- unlike a launch -- needs one:
+
+```bash
+cd backend
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out lti-private-key.pem
+# then CHEMFLUX_LTI_PRIVATE_KEY_FILE=lti-private-key.pem, or _PRIVATE_KEY inline
+```
+
+`GET /api/lti/jwks` serves the public half for the platform to fetch, or export it with
+`openssl pkey -pubout` for a platform that wants it pasted in. `*.pem` is git-ignored;
+generate one per deployment.
+
+Three things are deliberate:
+
+- **The attempt is committed before the score is posted.** A gradebook that refuses, or a VLE
+  that is down, must not cost a student their work.
+- **The student is told.** Each attempt comes back with `grade_reported`: `true` accepted,
+  `false` refused, `null` nothing to post to. A refusal shows as a line in the feedback panel;
+  the panel is otherwise identical to one whose mark was recorded, so silence would read as
+  success.
+- **No passback for staff.** An instructor trying their own question is not a submission, and
+  Moodle refuses a score for anyone who is not a graded participant anyway.
+
+Access tokens are cached per platform and scope until a minute before they expire, and a 401
+from the score endpoint is retried once with a fresh one.
+
 ### Not yet
 
-Deep linking, AGS grade passback and a Moodle container to test against are the rest of
-Phase 2. Nothing writes a grade back to a gradebook yet.
+Deep linking is the rest of Phase 2.
 
 ## How a mark is worked out
 
@@ -360,7 +393,7 @@ another host (see `frontend/.env.example`).
 | POST | `/api/questions/{id}/publish` | publish if the answer key validates |
 | POST | `/api/questions/{id}/spectra` | upload a JCAMP-DX file (multipart) |
 | GET | `/api/spectra/{id}/file` | download a spectrum |
-| POST | `/api/questions/{id}/attempts` | grade a structure (SMILES or MOL block) |
+| POST | `/api/questions/{id}/attempts` | grade a structure (SMILES or MOL block), and pass the score back |
 | POST | `/api/validate-key` | dry-run answer-key validation |
 
 **Auth is a placeholder in Phase 0**: every request acts as a single dev instructor
@@ -389,7 +422,7 @@ another host (see `frontend/.env.example`).
 |---|---|
 | **0 (done)** | Repo layout, data model, RDKit grading + validation, NMRium + Ketcher problem page, sample problem |
 | **1 (done)** | Question editor UI, JCAMP upload UI, author view of the validation report |
-| 2 (in progress) | ~~LTI 1.3 launch~~ done and ~~verified against real Moodle~~ done; deep linking + AGS grade passback |
+| 2 (in progress) | ~~LTI 1.3 launch~~ done, ~~verified against real Moodle~~ done, ~~AGS grade passback~~ done; deep linking |
 | 3 | Sharing/visibility, review queue, flags, item statistics |
 | 4 | Tutor agent with graded hints over the spectra |
 | 5 | Problem generator (PubChem/GDB → predicted spectra → difficulty by molecular complexity / assembly index) |
@@ -401,10 +434,10 @@ another host (see `frontend/.env.example`).
 - The frontend bundle is large (Ketcher's WebAssembly is inlined). Code-splitting the editor and viewer is a Phase 1 task.
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
 - **`CHEMFLUX_DEV_LOGIN=true` makes every request one dev instructor** (`app/deps.py`), so anyone reaching it reads every answer key. It is off by default and both `.env.example` files turn it on, so a local stack is open by design and nothing else is. If you copy an example file towards a deployment, that line is the one to delete.
-- **Only the launch half of LTI is built.** No grade reaches a gradebook: AGS passback is still to come, so scores live in this app's database and nowhere else.
+- **Grade passback writes one number.** A Score is posted to the line item the launch named; there is no line-item management, no reading results back, and no reconciliation if a post fails -- the warning in the log and `grade_reported: false` on the attempt are all there is. Deep linking is not built.
 - **Platforms are registered from the command line** (`python -m app.register_platform`). There is no admin UI and no dynamic registration, so an administrator needs shell access to the backend.
 - **A new client ID strands everyone's history.** Local users are keyed on (platform registration, LTI `sub`), and a registration is one (issuer, client ID) pair. If an administrator deletes and recreates the tool in Moodle, Moodle mints a fresh client ID, so every returning student becomes a new local user with no attempts and, because the old row still holds the address, no email. Reconfigure the existing tool rather than replacing it; observed in verification, not yet handled.
-- **The launch is verified against Moodle 5.3 and nothing else.** A student and a teacher launch were driven end to end on 17 December 2026, roles and the instructor gate included ([docs/lti-testing.md](docs/lti-testing.md) is the run). Canvas, Blackboard and Brightspace are untried, and so is anything that sends more than one role, an LTI Advantage deep link, or a launch with the name and email claims suppressed.
+- **The launch is verified against Moodle 5.3 and nothing else.** A student and a teacher launch were driven end to end on 17 December 2026, roles, the instructor gate and grade passback into the real gradebook included ([docs/lti-testing.md](docs/lti-testing.md) is the run). Canvas, Blackboard and Brightspace are untried, and so is anything that sends more than one role, an LTI Advantage deep link, or a launch with the name and email claims suppressed.
 - **Only `App.tsx` is covered by a rendering test**, and only for who may see what. The editors and viewers (`QuestionEditor`, `SpectraManager`, `SpectraViewer`, `StructureEditor`) are stubbed wherever they appear, so a regression inside one of them, or in the NMRium/Ketcher wiring, still gets through.
 
 ## Licence

@@ -120,6 +120,7 @@ def identity_from(token: dict) -> claims.LaunchIdentity:
     """
     context = token.get(claims.CONTEXT) or {}
     link = token.get(claims.RESOURCE_LINK) or {}
+    ags = token.get(claims.AGS_ENDPOINT) or {}
     return claims.LaunchIdentity(
         issuer=token["iss"],
         subject=token["sub"],
@@ -131,4 +132,6 @@ def identity_from(token: dict) -> claims.LaunchIdentity:
         context_title=context.get("title"),
         resource_link_id=link.get("id"),
         target_link_uri=token.get(claims.TARGET_LINK_URI, ""),
+        ags_lineitem_url=ags.get("lineitem"),
+        ags_scopes=list(ags.get("scope") or ()),
     )

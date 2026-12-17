@@ -92,6 +92,10 @@
 .feedback.partial { background: #fdf1e7; }
 .feedback.review { background: #e8f0fd; }
 .feedback-messages { margin: 0 0 8px; padding-left: 18px; line-height: 1.45; }
+/* A mark the VLE refused. Not an error in the app, so not red, but the student has to
+   see it: the rest of the panel looks exactly like a mark that was recorded. */
+.grade-notice { margin: 0 0 8px; padding: 6px 8px; border-left: 3px solid #b06000;
+                background: #fff6e8; color: #5c3200; font-size: 14px; }
 .checks { border-collapse: collapse; font-size: 14px; }
 .checks td { padding: 2px 6px; }
 .checks .pass { color: #1a7f37; }

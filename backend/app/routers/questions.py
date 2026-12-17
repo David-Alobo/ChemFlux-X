@@ -1,13 +1,19 @@
+import logging
+
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile, status
 from fastapi.responses import FileResponse
 from sqlalchemy import or_, select
+from sqlalchemy.orm import Session
 
 from app import storage
 from app.config import settings
-from app.deps import SessionDep, StaffDep, UserDep
+from app.deps import Principal, PrincipalDep, SessionDep, StaffDep, UserDep
 from app.grading import AnswerKey, ValidationReport, grade, validate_answer_key
+from app.lti.ags import AgsError, post_score
 from app.models import (
     Attempt,
+    LtiPlatform,
+    LtiResourceLink,
     Question,
     QuestionStatus,
     QuestionTag,
@@ -24,6 +30,8 @@ from app.schemas import (
     QuestionSummary,
     SpectrumOut,
 )
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["questions"])
 
@@ -280,8 +288,44 @@ def get_spectrum_file(spectrum_id: int, session: SessionDep):
 # --- attempts ------------------------------------------------------------------------------
 
 
+def _report_grade(session: Session, principal: Principal, score: float) -> bool | None:
+    """Send a score to the gradebook the launch came from, if there is one.
+
+    Never raises. A grade that did not arrive is the course organiser's problem to chase;
+    losing the student's attempt over it would be a worse answer to the same situation.
+
+    Args:
+        session: Database session.
+        principal: The caller, carrying the launch this attempt belongs to.
+        score: The score, from 0 to 1.
+
+    Returns:
+        True if the platform accepted it, False if it refused or could not be reached, and
+        None when there was no gradebook to post to — a dev login, an activity launched
+        without grades switched on, or an instructor trying the question themselves.
+    """
+    if principal.platform_id is None or principal.resource_link_id is None:
+        return None
+    # An instructor working through a question is not a submission, and the platform knows
+    # it: Moodle answers 400 to a score for anyone who is not a graded participant. Asking
+    # and being refused would tell them their mark went missing, which is not what happened.
+    if principal.is_staff:
+        return None
+    link = session.get(LtiResourceLink, principal.resource_link_id)
+    platform = session.get(LtiPlatform, principal.platform_id)
+    if link is None or platform is None or not link.ags_lineitem_url:
+        return None
+    try:
+        post_score(session, link, platform, principal.id, score)
+    except AgsError as exc:
+        log.warning("Grade passback failed for user %s: %s", principal.id, exc)
+        return False
+    return True
+
+
 @router.post("/questions/{question_id}/attempts", response_model=AttemptOut)
-def submit_attempt(question_id: int, body: AttemptIn, session: SessionDep, user: UserDep):
+def submit_attempt(question_id: int, body: AttemptIn, session: SessionDep, principal: PrincipalDep):
+    user = principal.user
     q = _get_question(session, question_id)
     if not _can_view(q, user):
         raise HTTPException(status.HTTP_404_NOT_FOUND, "Question not found")
@@ -303,7 +347,8 @@ def submit_attempt(question_id: int, body: AttemptIn, session: SessionDep, user:
     )
     session.add(attempt)
     session.commit()
-    # TODO(phase 2): post the score to the LMS gradebook via LTI AGS.
+    # After the commit, on purpose: the attempt is saved whatever the platform does next.
+    reported = _report_grade(session, principal, float(result.score))
     return AttemptOut(
         attempt_id=attempt.id,
         score=result.score,
@@ -312,4 +357,5 @@ def submit_attempt(question_id: int, body: AttemptIn, session: SessionDep, user:
         canonical_smiles=result.canonical_smiles,
         feedback=result.feedback,
         checks=result.checks,
+        grade_reported=reported,
     )

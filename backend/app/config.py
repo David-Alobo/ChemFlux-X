@@ -41,6 +41,18 @@ class Settings(BaseSettings):
     # registered with the platform exactly, scheme and all.
     tool_base_url: str = "http://localhost:5173"
 
+    # This tool's own RSA signing key, used to prove who we are when posting a grade back
+    # (app.lti.toolkey). Configuration, for the same reason the session secret is: a key in
+    # a repository is a key everyone has. Set the file or the value, not both; with neither,
+    # launches and grading work and only grade passback is unavailable. Generate one with
+    #   openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out lti-key.pem
+    lti_private_key_file: Path | None = None
+    lti_private_key: str | None = None
+
+    # How long to wait on the platform when reporting a grade. Short on purpose: a student
+    # is watching a spinner while this happens, and a late grade is better than a late page.
+    ags_timeout_s: float = 10.0
+
     # How long a login's state/nonce stays usable between the OIDC redirect and the launch.
     lti_login_ttl_s: int = 600
     # How long a platform's JWKS is reused before being fetched again.

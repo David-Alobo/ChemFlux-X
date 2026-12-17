@@ -48,17 +48,27 @@ def dev_user(session: Session) -> User:
 class Principal:
     """The caller: a user row, the role their launch carried, and where it came from."""
 
-    def __init__(self, user: User, role: Role, platform_id: int | None = None):
+    def __init__(
+        self,
+        user: User,
+        role: Role,
+        platform_id: int | None = None,
+        resource_link_id: int | None = None,
+    ):
         """Hold a resolved caller.
 
         Args:
             user: The user row this request acts as.
             role: The role to enforce for this request.
             platform_id: The LTI platform the session came from, None for a dev session.
+            resource_link_id: The lti_resource_links row the launch came through, which is
+                what says where a grade for this work belongs. None for a dev session, and
+                for a launch into an activity that does not accept grades.
         """
         self.user = user
         self.role = role
         self.platform_id = platform_id
+        self.resource_link_id = resource_link_id
 
     @property
     def id(self) -> int:
@@ -98,7 +108,7 @@ def current_principal(request: Request, session: SessionDep) -> Principal:
     if user is None:
         # The session outlived the user: treat it as signed out rather than 500.
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your session is no longer valid.")
-    return Principal(user, claims.role, claims.platform_id)
+    return Principal(user, claims.role, claims.platform_id, claims.resource_link_id)
 
 
 def current_user(principal: Annotated[Principal, Depends(current_principal)]) -> User:
