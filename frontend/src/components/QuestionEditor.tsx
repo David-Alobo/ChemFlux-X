@@ -9,6 +9,7 @@ import {
   type ValidationReport,
 } from '../api';
 import {
+  CHECK_LABELS,
   acceptedText,
   addFragment,
   canPublish,
@@ -17,6 +18,7 @@ import {
   numberText,
   parseAccepted,
   removeFragment,
+  scoredWeights,
   updateFragment,
   weightTotal,
 } from '../answerKey';
@@ -302,9 +304,9 @@ export function QuestionEditor({ questionId }: { questionId: number | null }) {
 
           <h3>Marking</h3>
           <div className="row">
-            {Object.entries(key.weights).map(([name, value]) => (
+            {scoredWeights(key).map(({ name, value }) => (
               <label key={name}>
-                {name}
+                {CHECK_LABELS[name] ?? name}
                 <input
                   type="number"
                   step="0.05"

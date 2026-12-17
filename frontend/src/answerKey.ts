@@ -20,7 +20,7 @@ export function emptyAnswerKey(): AnswerKey {
     stereo: 'ignore',
     observed: { c13_signals: null, h1_signals: null, ms_mz: null, ms_tolerance: 0.5 },
     required_fragments: [],
-    weights: { formula: 0.2, c13_signals: 0.2, h1_signals: 0.15, ms: 0.1, fragments: 0.35 },
+    weights: { formula: 0.2, c13_signals: 0.25, h1_signals: 0.2, fragments: 0.35 },
     partial_cap: 0.8,
     allow_alternatives: true,
   };
@@ -104,14 +104,41 @@ export function updateFragment(
 }
 
 /**
+ * The checks that can carry weight, in the order the editor shows them.
+ *
+ * The molecular ion is deliberately absent. The backend reports that check but always scores
+ * it at zero, because an answer key cannot be published unless its m/z matches the formula,
+ * so the formula check already covers it. Keys written before that change still carry an
+ * "ms" weight in their stored JSON; it is ignored at both ends, and showing a field for it
+ * would promise an author something the grader will not honour.
+ */
+export const SCORED_CHECKS = ['formula', 'c13_signals', 'h1_signals', 'fragments'] as const;
+
+/** What the editor labels each weight, rather than showing the raw field name. */
+export const CHECK_LABELS: Record<string, string> = {
+  formula: 'Molecular formula',
+  c13_signals: '13C environments',
+  h1_signals: '1H environments',
+  fragments: 'Fragments (shared)',
+};
+
+/** Each scored weight with its current value, defaulting to 0 when a key omits one. */
+export function scoredWeights(key: AnswerKey): { name: string; value: number }[] {
+  return SCORED_CHECKS.map((name) => ({ name, value: key.weights[name] ?? 0 }));
+}
+
+/**
  * Whether the weights still add up, and by how much they are out.
+ *
+ * Only the scored checks count, so a legacy key carrying "ms": 0.1 reads as 0.90 and prompts
+ * the author to rebalance, which is the truth: that 0.1 no longer buys anything.
  *
  * Not an error: the backend does not require it, and an author may deliberately make one
  * question's checks worth less. It is worth saying out loud, though, because weights that sum
  * to 1.4 quietly inflate every partial mark. Tolerance is 0.001 to absorb binary floating point.
  */
 export function weightTotal(key: AnswerKey): { total: number; balanced: boolean } {
-  const total = Object.values(key.weights).reduce((a, b) => a + b, 0);
+  const total = scoredWeights(key).reduce((a, w) => a + w.value, 0);
   return { total, balanced: Math.abs(total - 1) < 0.001 };
 }
 

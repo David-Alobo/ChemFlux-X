@@ -73,14 +73,16 @@ consistency checks, each carrying a weight from the answer key, and the total is
 `partial_cap` so a near miss can never reach 100%.
 
 The sample problem (4-methoxyacetophenone, C₉H₁₀O₂) weights formula 0.20, ¹³C environments
-0.20, ¹H environments 0.15, molecular ion 0.10 and three required fragments 0.35 between them,
-with `partial_cap` 0.8. Three submissions, graded by the code in `app/grading/pipeline.py`:
+0.25, ¹H environments 0.20 and three required fragments 0.35 between them, with `partial_cap`
+0.8. The molecular ion is checked and reported but carries no weight: a key cannot be published
+unless its m/z matches the formula, so the formula check already covers it. Four submissions,
+graded by the code in `app/grading/pipeline.py`:
 
 | Submission | Checks passed | Score |
 |---|---|---|
 | `COc1ccc(C(C)=O)cc1` — the answer | exact match, no checks needed | **100%** |
 | `COC(=O)c1ccc(C)cc1` — the ester isomer | formula, ¹³C, ¹H, MS, 1 of 3 fragments | **61%** |
-| `COc1cccc(C(C)=O)c1` — the meta isomer | formula, MS, 2 of 3 fragments | **43%** |
+| `COc1cccc(C(C)=O)c1` — the meta isomer | formula, MS, 2 of 3 fragments | **35%** |
 | `CCO` — ethanol | none | **0%** |
 
 Each failed check carries its own feedback, written by the question's author, which is the part
@@ -95,11 +97,9 @@ that does the teaching:
 A structure that passes *every* check but is not the answer key is marked `needs_review` rather
 than wrong: it may be a genuine alternative the author did not think of.
 
-Two things to know before relying on the numbers. The molecular-ion check is not independent of
-the formula check — same composition, same exact mass — so a submission with the right formula
-collects both, and the formula is usually printed in the question anyway. And the environment
-counts are topological (see *Known limitations*). Treat the weights as a starting point to tune
-per question, not as a calibrated scheme.
+One thing to know before relying on the numbers: the environment counts are topological (see
+*Known limitations*), so a structure can fail a count for a reason the spectrum does not show.
+Treat the weights as a starting point to tune per question, not as a calibrated scheme.
 
 ## Layout
 
@@ -309,7 +309,6 @@ another host (see `frontend/.env.example`).
 - The frontend bundle is large (Ketcher's WebAssembly is inlined). Code-splitting the editor and viewer is a Phase 1 task.
 - Ketcher is pinned to 3.14.x because 3.21 requires Node ≥ 24.20.
 - **Authentication is a placeholder.** Every request acts as one dev instructor (`app/deps.py`). Nothing here is ready to face students until LTI launches land in Phase 2.
-- The molecular-ion check is not independent of the formula check: same composition, same exact mass. A question that prints the formula in its prompt is handing the student 0.30 of the 1.00 before they draw anything. Worth re-weighting per question.
 - Frontend tests cover the logic modules only. Nothing renders a component, so a regression in the markup or in the NMRium/Ketcher wiring would get through.
 
 ## Licence

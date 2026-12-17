@@ -14,7 +14,9 @@ def test_defaults():
     assert key.allow_alternatives is True
     assert key.required_fragments == []
     assert key.observed.ms_tolerance == 0.5
-    assert set(key.weights) == {"formula", "c13_signals", "h1_signals", "ms", "fragments"}
+    # No "ms": the molecular ion is reported but never scored, because the formula check
+    # already carries that information. See AnswerKey.weights.
+    assert set(key.weights) == {"formula", "c13_signals", "h1_signals", "fragments"}
     assert sum(key.weights.values()) == pytest.approx(1.0)
 
 

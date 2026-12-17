@@ -11,7 +11,9 @@ import {
   numberOrNull,
   numberText,
   parseAccepted,
+  CHECK_LABELS,
   removeFragment,
+  scoredWeights,
   updateFragment,
   weightTotal,
 } from '../src/answerKey';
@@ -142,8 +144,54 @@ describe('weightTotal', () => {
 
   it('handles an author removing a check entirely', () => {
     const key = emptyAnswerKey();
-    delete key.weights.ms;
-    expect(weightTotal(key).total).toBeCloseTo(0.9, 10);
+    delete key.weights.fragments;
+    expect(weightTotal(key).total).toBeCloseTo(0.65, 10);
+  });
+
+  it('ignores an ms weight left over from an older key', () => {
+    const key = emptyAnswerKey();
+    key.weights.ms = 0.1;
+    const { total, balanced } = weightTotal(key);
+    expect(total).toBeCloseTo(1, 10);
+    expect(balanced).toBe(true);
+  });
+
+  it('reads a fully legacy key as 0.90, which is the truth about it', () => {
+    // What a key written before the molecular ion stopped being scored looks like.
+    const key = emptyAnswerKey();
+    key.weights = { formula: 0.2, c13_signals: 0.2, h1_signals: 0.15, ms: 0.1, fragments: 0.35 };
+    const { total, balanced } = weightTotal(key);
+    expect(total).toBeCloseTo(0.9, 10);
+    expect(balanced).toBe(false);
+  });
+});
+
+describe('scoredWeights', () => {
+  it('offers exactly the checks the backend will pay for', () => {
+    expect(scoredWeights(emptyAnswerKey()).map((w) => w.name)).toEqual([
+      'formula',
+      'c13_signals',
+      'h1_signals',
+      'fragments',
+    ]);
+  });
+
+  it('never offers the molecular ion, even when a key still carries a weight for it', () => {
+    const key = emptyAnswerKey();
+    key.weights.ms = 0.1;
+    expect(scoredWeights(key).some((w) => w.name === 'ms')).toBe(false);
+  });
+
+  it('reads a missing weight as zero rather than undefined', () => {
+    const key = emptyAnswerKey();
+    delete key.weights.c13_signals;
+    expect(scoredWeights(key).find((w) => w.name === 'c13_signals')?.value).toBe(0);
+  });
+
+  it('has a human label for every scored check', () => {
+    for (const { name } of scoredWeights(emptyAnswerKey())) {
+      expect(CHECK_LABELS[name]).toBeTruthy();
+    }
   });
 });
 
