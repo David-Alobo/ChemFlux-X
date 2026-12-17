@@ -42,6 +42,7 @@ from app.models import (
     LtiPlatform,
     LtiResourceLink,
     LtiUserMap,
+    Org,
     Question,
     QuestionStatus,
     Role,
@@ -201,7 +202,7 @@ def launch(
 
     identity = identity_from(token)
     user = _map_user(session, platform, identity)
-    context_id = _enrol(session, user, identity)
+    context_id = _enrol(session, user, identity, platform)
     link = _record_link(session, platform, identity)
     session.commit()
 
@@ -439,27 +440,59 @@ def _record_link(
     return link
 
 
-def _enrol(session: Session, user: User, identity: LaunchIdentity) -> str | None:
+def _org_for(session: Session, platform: LtiPlatform) -> int:
+    """The organisation this platform belongs to, creating it on first use.
+
+    One organisation per registered platform: an institution registers its VLE once, and
+    the platform is the only thing a launch carries that reliably names the institution.
+    The name is the issuer, which is the institution's own URL and the best label the
+    launch offers; an administrator can rename it later without breaking the link.
+
+    Args:
+        session: Database session.
+        platform: The platform the launch came from.
+
+    Returns:
+        The organisation id.
+    """
+    if platform.org_id is None:
+        org = Org(name=platform.issuer)
+        session.add(org)
+        session.flush()
+        platform.org_id = org.id
+    return platform.org_id
+
+
+def _enrol(
+    session: Session, user: User, identity: LaunchIdentity, platform: LtiPlatform
+) -> str | None:
     """Make sure the launch's course exists and the user is in it with the launch's role.
 
     Args:
         session: Database session.
         user: The launching user.
         identity: The verified launch identity.
+        platform: The platform the launch came from, which names the organisation.
 
     Returns:
         The LTI context id, or None when the launch carried no context.
     """
     if not identity.context_id:
         return None
+    org_id = _org_for(session, platform)
     course = session.query(Course).filter_by(lti_context_id=identity.context_id).one_or_none()
     if course is None:
         course = Course(
             title=identity.context_title or "Course",
             lti_context_id=identity.context_id,
+            org_id=org_id,
         )
         session.add(course)
         session.flush()
+    elif course.org_id is None:
+        # Recorded before organisations existed. Adopt it now, so questions shared at org
+        # level become visible to the courses that were already running.
+        course.org_id = org_id
 
     enrolment = session.get(Enrolment, {"course_id": course.id, "user_id": user.id})
     if enrolment is None:

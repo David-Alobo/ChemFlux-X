@@ -106,6 +106,11 @@ class LtiPlatform(Base):
     id: Mapped[int] = mapped_column(primary_key=True)
     issuer: Mapped[str] = mapped_column(String(500))
     client_id: Mapped[str] = mapped_column(String(200))
+    # One organisation per registered platform: an institution registers its VLE once, so
+    # the platform is the only thing a launch carries that reliably names the institution.
+    # Nullable because platforms registered before organisations existed have none, and a
+    # course with no organisation simply never satisfies org visibility.
+    org_id: Mapped[int | None] = mapped_column(ForeignKey("orgs.id"))
     auth_login_url: Mapped[str] = mapped_column(String(500))
     auth_token_url: Mapped[str] = mapped_column(String(500))
     jwks_url: Mapped[str] = mapped_column(String(500))
